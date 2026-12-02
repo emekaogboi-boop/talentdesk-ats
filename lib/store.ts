@@ -230,6 +230,12 @@ function staffFromAuthUser(user: { email?: string; app_metadata?: Record<string,
 // Demo store ------------------------------------------------------------------
 
 const SESSION_SECONDS = 60 * 60 * 8;
+const FALLBACK_SESSION_SECRET = "talentdesk-demo-session-signing-key-change-me";
+
+function sessionSecret(): Buffer {
+  const configured = process.env.AUTH_SECRET?.trim() || process.env.JWT_SECRET?.trim();
+  return Buffer.from(configured || FALLBACK_SESSION_SECRET);
+}
 
 interface DemoState {
   jobs: Job[];
@@ -614,7 +620,7 @@ function seedDemoState(): DemoState {
     audit,
     profiles: new Map(),
     resumes,
-    sessionSecret: randomBytes(32),
+    sessionSecret: sessionSecret(),
   };
 }
 

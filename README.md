@@ -89,6 +89,8 @@ Go to `/login` and click **One-Click Demo Recruiter** (opens `/admin`) or **One-
 
 The demo manager is assigned to Senior Frontend Engineer and Product Designer. These credentials only work against the in-memory demo store. Data resets when the server restarts. Do not deploy demo mode anywhere you would not want a public staff login.
 
+Demo staff session cookies use `AUTH_SECRET`, then `JWT_SECRET`, when either is configured. A built-in fallback keeps demo login working without those environment variables; set a strong secret for deployments where demo mode is enabled.
+
 ### Demo candidate
 
 Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Set `CANDIDATE_SESSION_SECRET` in production so portal sessions survive restarts; without it a random per-process secret is used. Portal sign-in proves you know the email, like `/status`; add a magic link or one-time code before using it with real candidate data.

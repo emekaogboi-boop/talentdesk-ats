@@ -2,7 +2,6 @@
 
 import { Briefcase, ClipboardCheck, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { apiFetch, ClientApiError, errorMessage } from "@/lib/client";
 import type { LoginResponse, StaffRole } from "@/lib/types";
@@ -18,7 +17,6 @@ const HOME: Record<StaffRole, string> = { recruiter: "/admin", hiring_manager: "
 type Pending = "form" | StaffRole | null;
 
 export function LoginForm() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -35,10 +33,11 @@ export function LoginForm() {
         body: JSON.stringify(creds),
         signal: AbortSignal.timeout(5_000),
       });
-      router.replace(HOME[res.data.role]);
+      window.location.assign(HOME[res.data.role]);
     } catch (e) {
       if (e instanceof ClientApiError && e.fields) setFieldErrors(e.fields);
       setError(errorMessage(e));
+    } finally {
       setPending(null);
     }
   }
