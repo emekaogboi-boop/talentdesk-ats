@@ -27,6 +27,9 @@ export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<
   try {
     response = await fetch(url, { ...init, headers, credentials: "same-origin", cache: "no-store" });
   } catch {
+    if (init.signal?.aborted) {
+      throw new ClientApiError(0, "The request timed out. Please try again.");
+    }
     throw new ClientApiError(0, "Can't reach the server. Check your connection and try again.");
   }
 

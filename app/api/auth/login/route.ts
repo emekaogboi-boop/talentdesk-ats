@@ -12,7 +12,16 @@ export const POST = route(async (request: NextRequest) => {
   const parsed = validateLogin(await readJsonObject(request));
   if (!parsed.ok) throw validationError(parsed.fields);
 
-  const session = await getStore().signIn(parsed.value.email, parsed.value.password);
+  let timeout: ReturnType<typeof setTimeout>;
+  const session = await Promise.race([
+    getStore().signIn(parsed.value.email, parsed.value.password),
+    new Promise<never>((_, reject) => {
+      timeout = setTimeout(
+        () => reject(new HttpError(503, "Login timed out. Please try again.")),
+        5_000,
+      );
+    }),
+  ]).finally(() => clearTimeout(timeout));
   // Same message whether the email is unknown, the password is wrong, or the
   // account has no staff role.
   if (!session) throw new HttpError(401, "Invalid email or password");

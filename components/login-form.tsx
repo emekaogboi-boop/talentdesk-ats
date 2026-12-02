@@ -30,7 +30,11 @@ export function LoginForm() {
     setFieldErrors({});
     setPending(source);
     try {
-      const res = await apiFetch<LoginResponse>("/api/auth/login", { method: "POST", body: JSON.stringify(creds) });
+      const res = await apiFetch<LoginResponse>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify(creds),
+        signal: AbortSignal.timeout(5_000),
+      });
       router.replace(HOME[res.data.role]);
     } catch (e) {
       if (e instanceof ClientApiError && e.fields) setFieldErrors(e.fields);
@@ -53,7 +57,7 @@ export function LoginForm() {
   const busy = pending !== null;
 
   return (
-    <div className="w-full max-w-md">
+    <div className="mx-auto w-full max-w-md">
       <Link href="/" className="mb-6 flex items-center justify-center gap-2 font-semibold tracking-tight text-white">
         <span className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-900/40">
           <Briefcase className="size-4" aria-hidden />

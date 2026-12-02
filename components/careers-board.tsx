@@ -89,12 +89,12 @@ export function CareersBoard() {
   const filtering = Boolean(query || department || location);
 
   return (
-    <section aria-labelledby="open-roles" className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
+    <section aria-labelledby="open-roles" className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
       <h2 id="open-roles" className="sr-only">
         Open roles
       </h2>
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem_12rem]">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" aria-hidden />
           <input

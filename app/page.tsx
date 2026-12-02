@@ -12,7 +12,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export default function CareersPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen w-full flex-col bg-slate-50">
       <SiteHeader />
       <Hero>
         <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-indigo-200">
@@ -34,7 +34,7 @@ export default function CareersPage() {
           See open roles
         </a>
       </Hero>
-      <main className="flex-1">
+      <main className="w-full flex-1">
         <div id="roles" className="scroll-mt-16">
           <CareersBoard />
         </div>

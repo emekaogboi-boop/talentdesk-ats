@@ -37,7 +37,7 @@ function Section({
       aria-labelledby={`${id}-title`}
       className={`scroll-mt-16 border-t border-slate-200 ${tone === "white" ? "bg-white" : "bg-slate-50"}`}
     >
-      <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-16">
+      <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{eyebrow}</p>
         <h2 id={`${id}-title`} className="mt-2 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
           {title}
@@ -106,7 +106,7 @@ const TESTIMONIALS = [
 export function TestimonialsSection() {
   return (
     <Section id="people" tone="white" eyebrow="From the team" title="What people say">
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {TESTIMONIALS.map(({ quote, name, role }) => (
           <li key={name}>
             <figure className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-5">
@@ -174,7 +174,7 @@ export function ProcessSection() {
       title="Four steps, about two weeks"
       intro="You'll always know where you stand. You can check your status any time with your email."
     >
-      <ol className="grid gap-4 md:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {PROCESS.map(({ title, text }, index) => (
           <li key={title} className="relative rounded-xl border border-slate-200 bg-slate-50 p-5">
             <span className="flex size-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
@@ -318,7 +318,7 @@ export function SiteFooter() {
 
   return (
     <footer className="border-t border-slate-200 bg-white">
-      <div className="mx-auto grid max-w-5xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.5fr_repeat(3,1fr)]">
+      <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_repeat(3,1fr)]">
         <div>
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-950">
             <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
@@ -347,7 +347,7 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-slate-200">
-        <p className="mx-auto max-w-5xl px-4 py-5 text-xs text-slate-500 sm:px-6">
+        <p className="mx-auto w-full max-w-6xl px-4 py-5 text-xs text-slate-500 sm:px-6">
           &copy; TalentDesk. All rights reserved.
         </p>
       </div>
