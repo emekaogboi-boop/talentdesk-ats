@@ -1,17 +1,22 @@
 import {
   ACTION_QUEUES,
+  APPLICATION_SORTS,
   APPLICATION_STATUSES,
   EMPLOYMENT_TYPES,
+  INTERVIEW_FORMATS,
   JOB_STATUSES,
+  MAX_COMPARE_CANDIDATES,
   MAX_RESUME_BYTES,
   RECOMMENDATIONS,
   resumeExtension,
+  SORT_DIRECTIONS,
   WORK_MODES,
   type ApplicationListQuery,
   type CandidateOtpRequestPayload,
   type CandidateSessionPayload,
   type CreateApplicationPayload,
   type CreateJobPayload,
+  type InterviewDetails,
   type Job,
   type JobListQuery,
   type ResumeFile,
@@ -385,15 +390,50 @@ export function validateScorecard(body: Raw): Validation<ScorecardPayload> {
   return finish(r, payload);
 }
 
+const INTERVIEW_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+// Clocks drift, so a booking a few seconds in the past still counts as "now".
+const INTERVIEW_GRACE_MS = 60_000;
+
+// Reads the optional nested interview object. Errors are reported as "interview.<field>".
+function readInterview(raw: unknown, errors: FieldErrors): InterviewDetails | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) {
+    errors.interview = "Must be an object";
+    return undefined;
+  }
+  const r = new Reader(raw);
+  const scheduledAt = r.string("scheduled_at", 40);
+  const format = r.oneOf("format", INTERVIEW_FORMATS);
+  const interviewer = r.email("interviewer_email");
+  const link = r.url("meeting_link");
+  const notes = r.optionalString("notes", 1000);
+
+  let isoTime: string | undefined;
+  if (scheduledAt !== undefined) {
+    const time = INTERVIEW_TIME_RE.test(scheduledAt) ? Date.parse(scheduledAt) : Number.NaN;
+    if (Number.isNaN(time)) r.errors.scheduled_at = "Enter a date and time with a timezone, like 2027-03-04T15:00:00Z";
+    else if (time < Date.now() - INTERVIEW_GRACE_MS) r.errors.scheduled_at = "Must be in the future";
+    else isoTime = new Date(time).toISOString();
+  }
+
+  for (const [key, message] of Object.entries(r.errors)) errors[`interview.${key}`] = message;
+  if (!isoTime || !format || !interviewer || Object.keys(r.errors).length > 0) return undefined;
+  return { scheduled_at: isoTime, format, interviewer_email: interviewer, meeting_link: link ?? null, notes: notes ?? null };
+}
+
 export function validateUpdateApplication(body: Raw): Validation<UpdateApplicationPayload> {
   const r = new Reader(body);
   const payload: UpdateApplicationPayload = {
     status: r.oneOf("status", APPLICATION_STATUSES, false),
     admin_notes: r.optionalString("admin_notes", 5000),
+    interview: readInterview(body.interview, r.errors),
   };
+  if (payload.interview && payload.status !== undefined && payload.status !== "interview_scheduled") {
+    r.errors.interview = "Interview details can only be saved with the Interview scheduled stage";
+  }
   const value = stripUndefined(payload);
   if (Object.keys(value).length === 0 && Object.keys(r.errors).length === 0) {
-    r.errors.status = "Send status or admin_notes";
+    r.errors.status = "Send status, admin_notes or interview";
   }
   return finish(r, value);
 }
@@ -538,6 +578,9 @@ export function validateApplicationListQuery(
     job_id: params.get("job_id") ?? undefined,
     status: params.get("status") ?? undefined,
     queue: params.get("queue") ?? undefined,
+    recommendation: params.get("recommendation") ?? undefined,
+    sort: params.get("sort") ?? undefined,
+    dir: params.get("dir") ?? undefined,
   });
 
   const jobId = r.string("job_id", 36, { required: false });
@@ -558,9 +601,29 @@ export function validateApplicationListQuery(
     job_id: jobId,
     status: r.oneOf("status", APPLICATION_STATUSES, false),
     queue: r.oneOf("queue", ACTION_QUEUES, false),
+    recommendation: r.oneOf("recommendation", RECOMMENDATIONS, false),
+    sort: r.oneOf("sort", APPLICATION_SORTS, false),
+    dir: r.oneOf("dir", SORT_DIRECTIONS, false),
     q: cleanSearchTerm(params.get("q")),
     page: readInt("page", 1, 1, 100_000),
     page_size: readInt("page_size", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
   };
   return finish(r, stripUndefined(query));
+}
+
+// "?ids=a,b,c": two or three distinct application ids.
+export function validateCompareQuery(params: URLSearchParams): Validation<string[]> {
+  const ids = [
+    ...new Set(
+      (params.get("ids") ?? "")
+        .split(",")
+        .map((id) => id.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (ids.length < 2 || ids.length > MAX_COMPARE_CANDIDATES) {
+    return { ok: false, fields: { ids: `Choose 2 to ${MAX_COMPARE_CANDIDATES} applicants to compare` } };
+  }
+  if (!ids.every(isUuid)) return { ok: false, fields: { ids: "Every id must be a valid application id" } };
+  return { ok: true, value: ids };
 }

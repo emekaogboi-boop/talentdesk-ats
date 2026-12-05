@@ -52,10 +52,19 @@ function secret(name: "AUTH_SECRET" | "CANDIDATE_SESSION_SECRET"): string {
 export const authSecret = () => secret("AUTH_SECRET");
 export const candidateSessionSecret = () => secret("CANDIDATE_SESSION_SECRET");
 
+export interface SmtpConfig {
+  url?: string;
+  host?: string;
+  port: number;
+  user?: string;
+  pass?: string;
+  from: string;
+}
+
 export interface OtpDeliveryConfig {
   webhookUrl?: string;
   webhookSecret?: string;
-  smtp?: { url?: string; host?: string; port: number; user?: string; pass?: string; from: string };
+  smtp?: SmtpConfig;
 }
 
 function validWebhookUrl(value: string | undefined): value is string {
@@ -68,31 +77,44 @@ function validWebhookUrl(value: string | undefined): value is string {
   }
 }
 
+export function smtpConfig(): SmtpConfig | undefined {
+  const from = envValue("SMTP_FROM");
+  const url = envValue("SMTP_URL");
+  const host = envValue("SMTP_HOST");
+  if (!from || !(url || host)) return undefined;
+  return {
+    url,
+    host,
+    port: Number(envValue("SMTP_PORT")) || 587,
+    user: envValue("SMTP_USER"),
+    pass: envValue("SMTP_PASS"),
+    from,
+  };
+}
+
 export function otpDeliveryConfig(): OtpDeliveryConfig {
   const webhookUrl = envValue("OTP_WEBHOOK_URL");
-  const from = envValue("SMTP_FROM");
-  const smtpUrl = envValue("SMTP_URL");
-  const smtpHost = envValue("SMTP_HOST");
   return {
     webhookUrl: validWebhookUrl(webhookUrl) ? webhookUrl : undefined,
     webhookSecret: envValue("OTP_WEBHOOK_SECRET"),
-    smtp:
-      from && (smtpUrl || smtpHost)
-        ? {
-            url: smtpUrl,
-            host: smtpHost,
-            port: Number(envValue("SMTP_PORT")) || 587,
-            user: envValue("SMTP_USER"),
-            pass: envValue("SMTP_PASS"),
-            from,
-          }
-        : undefined,
+    smtp: smtpConfig(),
   };
 }
 
 export function hasOtpDelivery(): boolean {
   const { webhookUrl, smtp } = otpDeliveryConfig();
   return Boolean(webhookUrl || smtp);
+}
+
+// Application notifications use their own webhook, and share the SMTP settings used for sign-in codes.
+// Set NOTIFY_EMAIL=false to keep SMTP for sign-in codes only.
+export function notificationConfig(): OtpDeliveryConfig {
+  const webhookUrl = envValue("NOTIFY_WEBHOOK_URL");
+  return {
+    webhookUrl: validWebhookUrl(webhookUrl) ? webhookUrl : undefined,
+    webhookSecret: envValue("NOTIFY_WEBHOOK_SECRET"),
+    smtp: envValue("NOTIFY_EMAIL")?.toLowerCase() === "false" ? undefined : smtpConfig(),
+  };
 }
 
 // Codes may be printed to the server console only for local, non-production demo runs.
@@ -132,6 +154,10 @@ export function assertRuntimeConfig(): void {
         "Production will not fall back to demo data. Set the Supabase variables, or set TALENTDESK_DEMO_MODE=true " +
         "together with AUTH_SECRET and CANDIDATE_SESSION_SECRET to run the demo on purpose.",
     );
+  }
+
+  if (envValue("NOTIFY_WEBHOOK_URL") && !validWebhookUrl(envValue("NOTIFY_WEBHOOK_URL"))) {
+    problems.push("NOTIFY_WEBHOOK_URL must be a valid https:// URL.");
   }
 
   if (problems.length > 0) {

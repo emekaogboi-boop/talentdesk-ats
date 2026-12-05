@@ -1,29 +1,96 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, ClipboardCheck, Search, UsersRound, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  Columns3,
+  Download,
+  Search,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTION_QUEUE_LABELS, APPLICATION_STATUS_LABELS, errorMessage, formatDate } from "@/lib/client";
+import { defaultDirection } from "@/lib/pipeline";
 import {
   APPLICATION_STATUSES,
+  MAX_COMPARE_CANDIDATES,
+  RECOMMENDATIONS,
+  RECOMMENDATION_LABELS,
   type ActionQueue,
   type ApplicationResponse,
+  type ApplicationSort,
   type ApplicationsResponse,
   type ApplicationStatus,
   type ApplicationWithJob,
-  type Job,
+  type InterviewDetails,
+  type Recommendation,
+  type SortDirection,
+  type StaffJob,
 } from "@/lib/types";
-import { EmptyState, ErrorAlert, inputClass, Spinner, StatusSelect } from "../ui";
+import { Button, EmptyState, ErrorAlert, Spinner, StatusSelect, buttonClass, inputClass } from "../ui";
+import { RecommendationBadge } from "../scorecard-view";
+import { CandidateComparison } from "./candidate-comparison";
 import { CandidateDrawer } from "./candidate-drawer";
+import { InterviewScheduleModal } from "./interview-form";
 import { useAdminFetch } from "./use-admin-fetch";
 
 const PAGE_SIZE = 10;
 
+const SORT_OPTIONS: { value: string; label: string; sort: ApplicationSort; dir: SortDirection }[] = [
+  { value: "created_at:desc", label: "Newest applied", sort: "created_at", dir: "desc" },
+  { value: "created_at:asc", label: "Oldest applied", sort: "created_at", dir: "asc" },
+  { value: "status:asc", label: "Stage: earliest first", sort: "status", dir: "asc" },
+  { value: "status:desc", label: "Stage: latest first", sort: "status", dir: "desc" },
+  { value: "rating:desc", label: "Rating: highest first", sort: "rating", dir: "desc" },
+  { value: "rating:asc", label: "Rating: lowest first", sort: "rating", dir: "asc" },
+];
+
 interface Props {
-  jobs: Job[] | null;
+  jobs: StaffJob[] | null;
   // Active "Action Required" queue filter, set from the dashboard bar.
   queue: ActionQueue | null;
   onQueueChange: (queue: ActionQueue | null) => void;
   onStatusChanged: () => void;
+}
+
+function SortHeader({
+  label,
+  column,
+  sort,
+  dir,
+  onSort,
+  className = "",
+}: {
+  label: string;
+  column: ApplicationSort;
+  sort: ApplicationSort;
+  dir: SortDirection;
+  onSort: (column: ApplicationSort) => void;
+  className?: string;
+}) {
+  const active = sort === column;
+  const Icon = !active ? ArrowUpDown : dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      scope="col"
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+      className={`px-4 py-3 font-medium ${className}`}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${active ? "text-slate-900" : ""}`}
+      >
+        {label}
+        <Icon className="size-3.5" aria-hidden />
+      </button>
+    </th>
+  );
 }
 
 export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged }: Props) {
@@ -34,12 +101,18 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | "">("");
   const [jobFilter, setJobFilter] = useState("");
+  const [recommendationFilter, setRecommendationFilter] = useState<Recommendation | "">("");
+  const [sort, setSort] = useState<ApplicationSort>("created_at");
+  const [dir, setDir] = useState<SortDirection>("desc");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<ApplicationWithJob | null>(null);
+  const [selected, setSelected] = useState<ReadonlyMap<string, ApplicationWithJob>>(new Map());
+  const [comparing, setComparing] = useState(false);
+  const [scheduling, setScheduling] = useState<ApplicationWithJob | null>(null);
 
   // Optimistic statuses that haven't been confirmed yet; a list refetch must not overwrite them.
   const optimistic = useRef(new Map<string, ApplicationStatus>());
@@ -58,13 +131,22 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
     setPage(1);
   }, [queue]);
 
-  const load = useCallback(async () => {
-    const seq = ++requestSeq.current;
-    const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
+  // The same filters feed the list and the CSV export, so the file always matches what is on screen.
+  const filterParams = useCallback(() => {
+    const params = new URLSearchParams({ sort, dir });
     if (statusFilter) params.set("status", statusFilter);
     if (queue) params.set("queue", queue);
     if (jobFilter) params.set("job_id", jobFilter);
+    if (recommendationFilter) params.set("recommendation", recommendationFilter);
     if (debouncedSearch) params.set("q", debouncedSearch);
+    return params;
+  }, [sort, dir, statusFilter, queue, jobFilter, recommendationFilter, debouncedSearch]);
+
+  const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
+    const params = filterParams();
+    params.set("page", String(page));
+    params.set("page_size", String(PAGE_SIZE));
 
     try {
       const res = await adminFetch<ApplicationsResponse>(`/api/applications?${params}`);
@@ -84,7 +166,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
       if (seq !== requestSeq.current) return;
       setLoadError(errorMessage(e));
     }
-  }, [adminFetch, page, statusFilter, queue, jobFilter, debouncedSearch]);
+  }, [adminFetch, filterParams, page]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on filter change
@@ -99,9 +181,36 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
       return next;
     });
 
+  const managerFor = (jobId: string) => jobs?.find((j) => j.id === jobId)?.hiring_manager_email;
+
+  function applySort(nextSort: ApplicationSort, nextDir: SortDirection) {
+    setSort(nextSort);
+    setDir(nextDir);
+    setPage(1);
+  }
+
+  function toggleSort(column: ApplicationSort) {
+    if (column === sort) applySort(column, dir === "asc" ? "desc" : "asc");
+    else applySort(column, defaultDirection(column));
+  }
+
+  function toggleSelected(row: ApplicationWithJob) {
+    setSelected((current) => {
+      const next = new Map(current);
+      if (next.has(row.id)) next.delete(row.id);
+      else if (next.size < MAX_COMPARE_CANDIDATES) next.set(row.id, row);
+      return next;
+    });
+  }
+
   async function changeStatus(row: ApplicationWithJob, status: ApplicationStatus) {
+    if (status === row.status) return;
+    // Booking details come with the stage, so it only changes once the interview form is saved.
+    if (status === "interview_scheduled") {
+      setScheduling(row);
+      return;
+    }
     const previous = row.status;
-    if (status === previous) return;
 
     setRowError(null);
     setPending(row.id, true);
@@ -128,8 +237,20 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
     }
   }
 
+  async function scheduleInterview(row: ApplicationWithJob, interview: InterviewDetails) {
+    const res = await adminFetch<ApplicationResponse>(`/api/applications/${row.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "interview_scheduled", interview }),
+    });
+    setRows((current) => current?.map((r) => (r.id === row.id ? res.data : r)) ?? current);
+    setScheduling(null);
+    onStatusChanged();
+    void load();
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtering = Boolean(statusFilter || queue || jobFilter || debouncedSearch);
+  const filtering = Boolean(statusFilter || queue || jobFilter || recommendationFilter || debouncedSearch);
+  const atSelectionLimit = selected.size >= MAX_COMPARE_CANDIDATES;
 
   return (
     <section aria-labelledby="applicants-heading">
@@ -147,16 +268,26 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
             <X className="size-3.5" aria-label="Clear filter" />
           </button>
         )}
+        {total > 0 && (
+          <a
+            href={`/api/applications/export?${filterParams()}`}
+            download
+            className={`${buttonClass("secondary", "sm")} ml-auto`}
+          >
+            <Download className="size-3.5" aria-hidden />
+            Export CSV
+          </a>
+        )}
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_11rem_14rem]">
-        <div className="relative">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_11rem_9rem_11rem]">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" aria-hidden />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or email"
+            placeholder="Search name, email, skills or notes"
             aria-label="Search applicants"
             className={`${inputClass} pl-9`}
           />
@@ -167,10 +298,10 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
             setStatusFilter(e.target.value as ApplicationStatus | "");
             setPage(1);
           }}
-          aria-label="Filter by status"
+          aria-label="Filter by stage"
           className={inputClass}
         >
-          <option value="">All statuses</option>
+          <option value="">All stages</option>
           {APPLICATION_STATUSES.map((s) => (
             <option key={s} value={s}>
               {APPLICATION_STATUS_LABELS[s]}
@@ -183,17 +314,76 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
             setJobFilter(e.target.value);
             setPage(1);
           }}
-          aria-label="Filter by job"
+          aria-label="Filter by role"
           className={inputClass}
         >
-          <option value="">All jobs</option>
+          <option value="">All roles</option>
           {(jobs ?? []).map((j) => (
             <option key={j.id} value={j.id}>
               {j.title}
             </option>
           ))}
         </select>
+        <select
+          value={recommendationFilter}
+          onChange={(e) => {
+            setRecommendationFilter(e.target.value as Recommendation | "");
+            setPage(1);
+          }}
+          aria-label="Filter by recommendation"
+          className={inputClass}
+        >
+          <option value="">Any recommendation</option>
+          {RECOMMENDATIONS.map((r) => (
+            <option key={r} value={r}>
+              {RECOMMENDATION_LABELS[r]}
+            </option>
+          ))}
+        </select>
+        <select
+          value={`${sort}:${dir}`}
+          onChange={(e) => {
+            const option = SORT_OPTIONS.find((o) => o.value === e.target.value);
+            if (option) applySort(option.sort, option.dir);
+          }}
+          aria-label="Sort applicants"
+          className={inputClass}
+        >
+          {SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </div>
+
+      {selected.size > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2">
+          <span className="text-sm text-slate-700">
+            {selected.size} of {MAX_COMPARE_CANDIDATES} selected:
+          </span>
+          {[...selected.values()].map((row) => (
+            <button
+              key={row.id}
+              type="button"
+              onClick={() => toggleSelected(row)}
+              className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+            >
+              {row.full_name}
+              <X className="size-3" aria-label={`Remove ${row.full_name} from comparison`} />
+            </button>
+          ))}
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+              Clear
+            </Button>
+            <Button size="sm" onClick={() => setComparing(true)} disabled={selected.size < 2}>
+              <Columns3 className="size-3.5" aria-hidden />
+              Compare ({selected.size})
+            </Button>
+          </div>
+        </div>
+      )}
 
       {rowError && (
         <div className="mb-4">
@@ -217,64 +407,108 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
+                  <th scope="col" className="w-10 py-3 pl-4">
+                    <span className="sr-only">Select to compare</span>
+                  </th>
                   <th scope="col" className="px-4 py-3 font-medium">Applicant</th>
                   <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">Role</th>
-                  <th scope="col" className="hidden px-4 py-3 font-medium lg:table-cell">Applied</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                  <SortHeader
+                    label="Applied"
+                    column="created_at"
+                    sort={sort}
+                    dir={dir}
+                    onSort={toggleSort}
+                    className="hidden lg:table-cell"
+                  />
+                  <SortHeader
+                    label="Rating"
+                    column="rating"
+                    sort={sort}
+                    dir={dir}
+                    onSort={toggleSort}
+                    className="hidden md:table-cell"
+                  />
+                  <SortHeader label="Stage" column="status" sort={sort} dir={dir} onSort={toggleSort} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="px-4 py-3 align-top">
-                      <div className="font-medium text-slate-950">{row.full_name}</div>
-                      <a
-                        href={`mailto:${row.email}`}
-                        className="mt-0.5 block break-all text-slate-500 hover:text-indigo-700"
-                      >
-                        {row.email}
-                      </a>
-                      <div className="mt-1 text-xs text-slate-500 md:hidden">{row.job.title}</div>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setOpenId(row.id)}
-                          aria-label={`Open candidate details for ${row.full_name}`}
-                          className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100"
+                {rows.map((row) => {
+                  const isSelected = selected.has(row.id);
+                  return (
+                    <tr key={row.id} className={isSelected ? "bg-indigo-50/40" : undefined}>
+                      <td className="py-3 pl-4 align-top">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={!isSelected && atSelectionLimit}
+                          onChange={() => toggleSelected(row)}
+                          aria-label={`Select ${row.full_name} for comparison`}
+                          className="mt-1 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/30 disabled:opacity-40"
+                        />
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <div className="font-medium text-slate-950">{row.full_name}</div>
+                        <a
+                          href={`mailto:${row.email}`}
+                          className="mt-0.5 block break-all text-slate-500 hover:text-indigo-700"
                         >
-                          View details
-                        </button>
-                        {row.scorecard_count > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                            <ClipboardCheck className="size-3" aria-hidden />
-                            {row.scorecard_count} {row.scorecard_count === 1 ? "scorecard" : "scorecards"}
-                          </span>
+                          {row.email}
+                        </a>
+                        <div className="mt-1 text-xs text-slate-500 md:hidden">{row.job.title}</div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOpenRow(row)}
+                            aria-label={`Open candidate details for ${row.full_name}`}
+                            className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100"
+                          >
+                            View details
+                          </button>
+                          {row.scorecard_count > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                              <ClipboardCheck className="size-3" aria-hidden />
+                              {row.scorecard_count} {row.scorecard_count === 1 ? "scorecard" : "scorecards"}
+                            </span>
+                          )}
+                          {row.admin_notes && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                              Notes
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-3 align-top md:table-cell">
+                        <div className="text-slate-900">{row.job.title}</div>
+                        <div className="text-xs text-slate-500">{row.job.department}</div>
+                      </td>
+                      <td className="hidden whitespace-nowrap px-4 py-3 align-top text-slate-500 lg:table-cell">
+                        {formatDate(row.created_at)}
+                      </td>
+                      <td className="hidden px-4 py-3 align-top md:table-cell">
+                        {row.scorecard_average === null ? (
+                          <span className="text-slate-400">–</span>
+                        ) : (
+                          <div className="space-y-1">
+                            <div className="font-semibold tabular-nums text-slate-900">
+                              {row.scorecard_average.toFixed(1)}
+                              <span className="text-xs font-normal text-slate-500"> / 5</span>
+                            </div>
+                            {row.scorecard_recommendation && <RecommendationBadge value={row.scorecard_recommendation} />}
+                          </div>
                         )}
-                        {row.admin_notes && (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                            Notes
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="hidden px-4 py-3 align-top md:table-cell">
-                      <div className="text-slate-900">{row.job.title}</div>
-                      <div className="text-xs text-slate-500">{row.job.department}</div>
-                    </td>
-                    <td className="hidden whitespace-nowrap px-4 py-3 align-top text-slate-500 lg:table-cell">
-                      {formatDate(row.created_at)}
-                    </td>
-                    <td className="px-4 py-3 align-top">
-                      <StatusSelect
-                        value={row.status}
-                        disabled={pendingIds.has(row.id)}
-                        onChange={(next) => void changeStatus(row, next as ApplicationStatus)}
-                        ariaLabel={`Status for ${row.full_name}`}
-                        options={APPLICATION_STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABELS[s] }))}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <StatusSelect
+                          value={row.status}
+                          disabled={pendingIds.has(row.id)}
+                          onChange={(next) => void changeStatus(row, next as ApplicationStatus)}
+                          ariaLabel={`Status for ${row.full_name}`}
+                          options={APPLICATION_STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABELS[s] }))}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -310,16 +544,28 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
         </div>
       )}
 
-      {openId && (
+      {openRow && (
         <CandidateDrawer
-          applicationId={openId}
-          onClose={() => setOpenId(null)}
+          applicationId={openRow.id}
+          defaultInterviewer={managerFor(openRow.job_id)}
+          onClose={() => setOpenRow(null)}
           onChanged={() => {
             onStatusChanged();
             void load();
           }}
         />
       )}
+
+      {scheduling && (
+        <InterviewScheduleModal
+          candidateName={scheduling.full_name}
+          defaultInterviewer={managerFor(scheduling.job_id)}
+          onSubmit={(interview) => scheduleInterview(scheduling, interview)}
+          onClose={() => setScheduling(null)}
+        />
+      )}
+
+      {comparing && <CandidateComparison ids={[...selected.keys()]} onClose={() => setComparing(false)} />}
     </section>
   );
 }

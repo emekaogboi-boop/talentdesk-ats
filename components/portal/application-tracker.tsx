@@ -1,15 +1,17 @@
 "use client";
 
-import { Ban, Check, FileText, MessageSquare, RefreshCw, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, Check, FileText, MessageSquare, RefreshCw, StickyNote, Video, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CANDIDATE_STATUS_LABELS, CANDIDATE_STATUS_STEPS } from "@/lib/candidate-portal";
 import { apiFetch, errorMessage, formatDate } from "@/lib/client";
-import type {
-  CandidateApplication,
-  CandidateApplicationResponse,
-  CandidateEventKind,
-  CandidateTimelineEvent,
+import {
+  INTERVIEW_FORMAT_LABELS,
+  type CandidateApplication,
+  type CandidateApplicationResponse,
+  type CandidateEventKind,
+  type CandidateInterview,
+  type CandidateTimelineEvent,
 } from "@/lib/types";
 import { Badge, Button, EmptyState, ErrorAlert, Modal, buttonClass } from "../ui";
 
@@ -28,6 +30,66 @@ function formatDateTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+// The interview time is shown with the candidate's own timezone so it can't be misread.
+function formatDateTimeWithZone(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
+function InterviewCard({ interview }: { interview: CandidateInterview }) {
+  return (
+    <dl className="mt-3 space-y-2 border-t border-indigo-600/10 pt-3 text-sm">
+      <div className="flex items-start gap-2">
+        <CalendarClock className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+        <div>
+          <dt className="sr-only">Interview time</dt>
+          <dd className="font-medium text-slate-900">
+            <time dateTime={interview.scheduled_at} suppressHydrationWarning>
+              {formatDateTimeWithZone(interview.scheduled_at)}
+            </time>
+          </dd>
+          <dt className="sr-only">Interview format</dt>
+          <dd className="text-slate-600">{INTERVIEW_FORMAT_LABELS[interview.format]}</dd>
+        </div>
+      </div>
+      {interview.meeting_link && (
+        <div className="flex items-start gap-2">
+          <Video className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+          <div>
+            <dt className="sr-only">Meeting link</dt>
+            <dd>
+              <a
+                href={interview.meeting_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-all text-indigo-700 underline-offset-2 hover:underline"
+              >
+                Join the meeting
+              </a>
+            </dd>
+          </div>
+        </div>
+      )}
+      {interview.notes && (
+        <div className="flex items-start gap-2">
+          <StickyNote className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+          <div>
+            <dt className="sr-only">Notes from the team</dt>
+            <dd className="whitespace-pre-line break-words text-slate-700">{interview.notes}</dd>
+          </div>
+        </div>
+      )}
+    </dl>
+  );
 }
 
 function Progress({ status }: { status: CandidateApplication["status"] }) {
@@ -110,6 +172,7 @@ function ApplicationCard({
       <div className="mt-5 rounded-lg bg-indigo-50/60 px-4 py-3 ring-1 ring-inset ring-indigo-600/10">
         <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">What happens next</p>
         <p className="mt-1 text-sm text-slate-700">{application.next_action}</p>
+        {application.interview && <InterviewCard interview={application.interview} />}
       </div>
 
       <h4 className="mb-3 mt-6 text-sm font-semibold text-slate-900">Communication history</h4>

@@ -87,6 +87,17 @@ describe("production config fails closed", () => {
     expect(message).toContain("OTP_WEBHOOK_URL must be a valid https:// URL");
   });
 
+  it("does not accept a plain-http notification webhook in production", async () => {
+    env.productionSupabase();
+    vi.stubEnv("NOTIFY_WEBHOOK_URL", "http://hooks.example.com/ats");
+    expect((await configError()).message).toContain("NOTIFY_WEBHOOK_URL must be a valid https:// URL");
+
+    vi.stubEnv("NOTIFY_WEBHOOK_URL", "https://hooks.example.com/ats");
+    vi.resetModules();
+    const { assertRuntimeConfig } = await lib.config();
+    expect(() => assertRuntimeConfig()).not.toThrow();
+  });
+
   it("accepts a complete Supabase configuration with a webhook or SMTP", async () => {
     env.productionSupabase();
     const { assertRuntimeConfig } = await lib.config();

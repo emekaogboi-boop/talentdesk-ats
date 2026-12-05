@@ -14,8 +14,11 @@ TalentDesk is a small applicant tracking system. Candidates browse open roles an
 **Recruiters** (`/admin`)
 - An **Action Required** bar at the top of the dashboard counts *New Applications Awaiting Review*, *Pending Manager Feedback* (manager review or interview completed, with no scorecard yet) and *Offers Awaiting Decision* (offer pending or sent). Click a card to filter the applicant list to that queue.
 - Create, edit, publish, close, and reopen jobs. Drafts stay hidden from the public. A job can name a **hiring manager** by email; that assignment is internal and never appears on public job data.
-- Review applicants with search, status and job filters, and pagination. Open **View details** for the candidate drawer: contact info, resume preview/download, the hiring managers' scorecards, **Internal recruiter notes** (never sent to `/portal` or to hiring managers) and an **Audit & stage history** log of every stage change, note edit, scorecard and withdrawal.
-- Move applicants through `new`, `screening`, `recruiter_review`, `manager_review`, `shortlisted`, `interview_scheduled`, `interview_completed`, `offer_pending`, `offer_sent`, `hired` and `rejected`. Candidates can also move themselves to `withdrawn`.
+- Review applicants with multi-field search (name, email, skills and recruiter notes), filters for stage, role and manager recommendation, pagination, and sorting by applied date, pipeline stage order or manager rating (column headers or the sort menu). Each row shows the average manager rating and latest recommendation. Open **View details** for the candidate drawer: contact info, resume preview/download, the interview booking, the hiring managers' scorecards, **Internal recruiter notes** (never sent to `/portal` or to hiring managers) and an **Audit & stage history** log of every stage change, note edit, scorecard, interview booking and withdrawal.
+- Tick up to three applicants and choose **Compare** for a side-by-side view of stage, qualifications, resume highlights and manager scorecards.
+- Choose **Export CSV** to download every applicant matching the current search, filters and sort (recruiter notes are left out, and cells that start with `=`, `+`, `-` or `@` are escaped so spreadsheets don't run them as formulas).
+- Open the **Analytics** tab for stage-by-stage conversion, average time in each stage and progress for every open role.
+- Move applicants through `new`, `screening`, `recruiter_review`, `manager_review`, `shortlisted`, `interview_scheduled`, `interview_completed`, `offer_pending`, `offer_sent`, `hired` and `rejected`. Candidates can also move themselves to `withdrawn`. Moving someone to `interview_scheduled` opens a form for the date and time, format (video, phone or on-site), interviewer email, meeting link and notes; the same form reschedules from the drawer. The time, format, link and notes show on the candidate's portal card and timeline; the interviewer's email and recruiter notes never do.
 - Track open roles, total applicants, and scheduled interviews on the dashboard.
 
 **Hiring managers** (`/manager`)
@@ -116,6 +119,17 @@ Deliver the codes with one of:
 | `OTP_WEBHOOK_URL` (+ optional `OTP_WEBHOOK_SECRET`) | `https` endpoint that receives `{ type, to, code, expires_in_minutes, subject, text }` with `Authorization: Bearer <secret>` |
 | `SMTP_FROM` plus `SMTP_URL` (or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) | Send the email over SMTP |
 
+### Notifications
+
+`lib/notifications.ts` sends a notification when an application is received, when an interview is scheduled and when the stage changes. Each action produces one event, and every configured channel receives it:
+
+| Variable | Purpose |
+| --- | --- |
+| `NOTIFY_WEBHOOK_URL` (+ optional `NOTIFY_WEBHOOK_SECRET`) | `https` endpoint that receives `{ type, application, from_status?, to_status?, interview?, occurred_at, messages }` with `Authorization: Bearer <secret>`. `type` is `application_received`, `interview_scheduled` or `stage_changed`. `messages` holds the rendered emails, which is empty for internal stage moves the candidate can't see. |
+| `SMTP_FROM` plus `SMTP_URL` or `SMTP_HOST` | The same SMTP settings used for sign-in codes email the candidate (and the interviewer for a booking). Set `NOTIFY_EMAIL=false` to keep SMTP for sign-in codes only. |
+
+With neither configured, each notification is logged as a no-op (event type and application id only). Delivery failures are logged and never fail the request that triggered them. To add a channel, implement `NotificationChannel` and return it from `configuredChannels()`.
+
 Other protections:
 
 - **CSRF.** `proxy.ts` rejects any `POST`, `PATCH`, `PUT` or `DELETE` under `/api/` whose `Origin` (or, if absent, `Referer`) is not this site. Requests with neither header are rejected. Add extra trusted origins, such as a `www` alias, to `TALENTDESK_ALLOWED_ORIGINS` (comma separated).
@@ -173,10 +187,13 @@ The suite runs against the in-memory demo store, so it needs no database or netw
 | `PATCH /api/jobs/:id` | Recruiter | Update a job, including its hiring manager |
 | `DELETE /api/jobs/:id` | Recruiter | Close a job |
 | `POST /api/applications` | Public, rate-limited | Submit an application |
-| `GET /api/applications` | Recruiter | List applicants (`?queue=review\|feedback\|offers` filters to an Action Required queue) |
+| `GET /api/applications` | Recruiter | List applicants (`?q=` searches name, email, skills and notes; `status`, `job_id`, `recommendation`, `queue=review\|feedback\|offers` filter; `sort=created_at\|status\|rating` with `dir=asc\|desc`) |
+| `GET /api/applications/export` | Recruiter | Same filters and sort as the list, returned as a CSV download of every match (up to 5,000 rows) |
+| `GET /api/applications/compare?ids=a,b,c` | Recruiter | Details and scorecards for two or three applicants, in the order requested |
 | `GET /api/applications/queues` | Recruiter | Counts for the Action Required bar |
+| `GET /api/analytics` | Recruiter | Stage conversion, average time in stage and open role progress |
 | `GET /api/applications/:id` | Recruiter | Candidate detail with scorecards and audit log |
-| `PATCH /api/applications/:id` | Recruiter | Update stage or internal notes |
+| `PATCH /api/applications/:id` | Recruiter | Update stage, internal notes or the `interview` booking (`scheduled_at` with timezone, `format`, `interviewer_email`, optional `meeting_link` and `notes`; only for `interview_scheduled`) |
 | `GET /api/manager` | Hiring manager | Assigned open roles and reviewable candidates |
 | `PUT /api/manager/applications/:id/scorecard` | Hiring manager | Submit or update a scorecard |
 | `POST /api/auth/login` | Public, rate-limited | Sign in (returns the user's role) |

@@ -2,15 +2,34 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { HttpError, ok, route, validationError } from "@/lib/api";
 import { requireRecruiter } from "@/lib/auth";
+import { notify } from "@/lib/notifications";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getStore, StoreError } from "@/lib/store";
-import type { ApplicationsResponse, CreateApplicationResponse } from "@/lib/types";
+import type { ApplicationsResponse, CreateApplicationPayload, CreateApplicationResponse } from "@/lib/types";
 import {
   readApplicationSubmission,
   validateApplicationListQuery,
   validateCreateApplication,
   validateResumeFile,
 } from "@/lib/validation";
+
+// A failed notification must never turn a saved application into an error response.
+async function notifyReceived(id: string, payload: CreateApplicationPayload) {
+  try {
+    const job = await getStore().getJob(payload.job_id);
+    await notify({
+      type: "application_received",
+      application: {
+        id,
+        candidate_name: payload.full_name,
+        candidate_email: payload.email,
+        job_title: job?.title ?? "the role",
+      },
+    });
+  } catch (error) {
+    console.error("[talentdesk] could not send the application receipt notification:", error);
+  }
+}
 
 // Public: submit an application as JSON or multipart form data (with an optional PDF resume).
 // Only the new application's id is returned.
@@ -29,6 +48,7 @@ export const POST = route(async (request: NextRequest) => {
 
   try {
     const created = await getStore().createApplication(parsed.value, parsedResume?.value);
+    await notifyReceived(created.id, parsed.value);
     const body: CreateApplicationResponse = { data: created };
     return ok(body, 201);
   } catch (error) {

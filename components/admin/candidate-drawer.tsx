@@ -1,17 +1,20 @@
 "use client";
 
-import { Download, ExternalLink, EyeOff, FileText, History, MessageSquareText, Save, type LucideIcon } from "lucide-react";
+import { CalendarClock, Download, ExternalLink, EyeOff, FileText, History, MessageSquareText, Save, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { APPLICATION_STATUS_LABELS, errorMessage, formatDateTime, formatFileSize } from "@/lib/client";
 import {
   APPLICATION_STATUSES,
+  INTERVIEW_FORMAT_LABELS,
   type ApplicationDetail,
   type ApplicationDetailResponse,
   type ApplicationStatus,
   type AuditEntry,
+  type InterviewDetails,
 } from "@/lib/types";
 import { Button, Drawer, ErrorAlert, Spinner, StatusSelect, inputClass } from "../ui";
 import { ScorecardView } from "../scorecard-view";
+import { InterviewScheduleModal } from "./interview-form";
 import { useAdminFetch } from "./use-admin-fetch";
 
 const ROLE_LABELS: Record<AuditEntry["actor_role"], string> = {
@@ -33,6 +36,8 @@ function auditText(entry: AuditEntry): string {
       return entry.detail ?? "Internal notes updated";
     case "scorecard_submitted":
       return `Scorecard submitted: ${entry.detail ?? ""}`;
+    case "interview_scheduled":
+      return `Interview scheduled: ${entry.detail ?? ""}`;
     case "candidate_withdrew":
       return "Candidate withdrew the application";
   }
@@ -66,18 +71,21 @@ function LinkPill({ href, label }: { href: string; label: string }) {
 
 interface Props {
   applicationId: string;
+  // Prefills the interviewer when booking the first interview (the role's hiring manager).
+  defaultInterviewer?: string | null;
   onClose: () => void;
   // Called after the stage or notes were saved, so the list and the dashboard counts can refresh.
   onChanged: () => void;
 }
 
-export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
+export function CandidateDrawer({ applicationId, defaultInterviewer, onClose, onChanged }: Props) {
   const adminFetch = useAdminFetch();
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [changingStage, setChangingStage] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -103,7 +111,7 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     };
   }, [load]);
 
-  async function patch(body: { status?: ApplicationStatus; admin_notes?: string }) {
+  async function patch(body: { status?: ApplicationStatus; admin_notes?: string; interview?: InterviewDetails }) {
     setActionError(null);
     await adminFetch(`/api/applications/${applicationId}`, { method: "PATCH", body: JSON.stringify(body) });
     await load();
@@ -111,6 +119,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
   }
 
   async function changeStage(status: ApplicationStatus) {
+    // Booking details come with the stage, so it only changes once the interview form is saved.
+    if (status === "interview_scheduled") {
+      setScheduling(true);
+      return;
+    }
     setChangingStage(true);
     try {
       await patch({ status });
@@ -119,6 +132,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     } finally {
       setChangingStage(false);
     }
+  }
+
+  async function saveInterview(interview: InterviewDetails) {
+    await patch({ status: "interview_scheduled", interview });
+    setScheduling(false);
   }
 
   async function saveNotes() {
@@ -147,7 +165,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     : [];
 
   return (
-    <Drawer title={app?.full_name ?? "Candidate"} subtitle={app ? `${app.job.title} · ${app.job.department}` : undefined} onClose={onClose}>
+    <Drawer
+      title={app?.full_name ?? "Candidate"}
+      subtitle={app ? `${app.job.title} · ${app.job.department}` : undefined}
+      onClose={scheduling ? () => {} : onClose}
+    >
       {loadError && !detail ? (
         <ErrorAlert message={loadError} onRetry={() => void load()} />
       ) : !detail || !app ? (
@@ -214,6 +236,52 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
             </dl>
           )}
 
+          {app.interview_at && app.interview_format && (
+            <Section title="Interview" icon={CalendarClock}>
+              <dl className="space-y-2 text-sm">
+                <div>
+                  <dt className="text-xs text-slate-400">When</dt>
+                  <dd className="text-slate-800">{formatDateTime(app.interview_at)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-400">Format</dt>
+                  <dd className="text-slate-800">{INTERVIEW_FORMAT_LABELS[app.interview_format]}</dd>
+                </div>
+                {app.interviewer_email && (
+                  <div>
+                    <dt className="text-xs text-slate-400">Interviewer</dt>
+                    <dd>
+                      <a href={`mailto:${app.interviewer_email}`} className="break-all text-indigo-700 hover:underline">
+                        {app.interviewer_email}
+                      </a>
+                    </dd>
+                  </div>
+                )}
+                {app.interview_link && (
+                  <div>
+                    <dt className="text-xs text-slate-400">Meeting link</dt>
+                    <dd>
+                      <LinkPill href={app.interview_link} label="Join meeting" />
+                    </dd>
+                  </div>
+                )}
+                {app.interview_notes && (
+                  <div>
+                    <dt className="text-xs text-slate-400">Notes shared with the candidate</dt>
+                    <dd className="whitespace-pre-line break-words text-slate-800">{app.interview_notes}</dd>
+                  </div>
+                )}
+              </dl>
+              {app.status === "interview_scheduled" && (
+                <div className="mt-3 flex justify-end">
+                  <Button variant="secondary" size="sm" onClick={() => setScheduling(true)}>
+                    Reschedule
+                  </Button>
+                </div>
+              )}
+            </Section>
+          )}
+
           <Section title={`Hiring manager scorecards (${detail.scorecards.length})`} icon={MessageSquareText}>
             {detail.scorecards.length === 0 ? (
               <p className="text-sm text-slate-500">
@@ -266,6 +334,26 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
             </ol>
           </Section>
         </div>
+      )}
+
+      {scheduling && app && (
+        <InterviewScheduleModal
+          candidateName={app.full_name}
+          initial={
+            app.interview_at && app.interview_format && app.status === "interview_scheduled"
+              ? {
+                  scheduled_at: app.interview_at,
+                  format: app.interview_format,
+                  interviewer_email: app.interviewer_email ?? undefined,
+                  meeting_link: app.interview_link,
+                  notes: app.interview_notes,
+                }
+              : null
+          }
+          defaultInterviewer={defaultInterviewer}
+          onSubmit={saveInterview}
+          onClose={() => setScheduling(false)}
+        />
       )}
     </Drawer>
   );

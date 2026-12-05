@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, CalendarCheck, LogOut, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { BarChart3, Briefcase, CalendarCheck, LogOut, Users, UsersRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -15,15 +15,17 @@ import type {
 } from "@/lib/types";
 import { Button, ErrorAlert } from "../ui";
 import { ActionRequiredBar } from "./action-bar";
+import { AnalyticsPanel } from "./analytics-panel";
 import { ApplicantsPipeline } from "./applicants-pipeline";
 import { JobsManager } from "./jobs-manager";
 import { useAdminFetch } from "./use-admin-fetch";
 
-type Tab = "jobs" | "applicants";
+type Tab = "jobs" | "applicants" | "analytics";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "jobs", label: "Jobs", icon: Briefcase },
   { id: "applicants", label: "Applicants", icon: UsersRound },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 const ACCENTS = {
@@ -202,8 +204,10 @@ export function AdminDashboard({ staffName }: { staffName: string }) {
           <div className="mt-8">
             {tab === "jobs" ? (
               <JobsManager jobs={jobs} error={jobsError} onRetry={loadJobs} onJobSaved={upsertJob} />
-            ) : (
+            ) : tab === "applicants" ? (
               <ApplicantsPipeline jobs={jobs} queue={queue} onQueueChange={setQueue} onStatusChanged={loadStats} />
+            ) : (
+              <AnalyticsPanel />
             )}
           </div>
         </div>

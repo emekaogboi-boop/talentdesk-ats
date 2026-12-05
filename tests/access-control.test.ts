@@ -65,6 +65,25 @@ const cases: Case[] = [
     run: async (_f, cookie) => call((await routes.applicationQueues()).GET, { cookie }),
   },
   {
+    name: "GET /api/applications/compare",
+    expected: { anonymous: 401, candidate: 401, manager: 403, recruiter: 200 },
+    run: async (f, cookie) =>
+      call((await routes.applicationCompare()).GET, {
+        path: `/api/applications/compare?ids=${f.mayaApp.id},${f.danielApp.id}`,
+        cookie,
+      }),
+  },
+  {
+    name: "GET /api/applications/export",
+    expected: { anonymous: 401, candidate: 401, manager: 403, recruiter: 200 },
+    run: async (_f, cookie) => call((await routes.applicationExport()).GET, { cookie }),
+  },
+  {
+    name: "GET /api/analytics",
+    expected: { anonymous: 401, candidate: 401, manager: 403, recruiter: 200 },
+    run: async (_f, cookie) => call((await routes.analytics()).GET, { cookie }),
+  },
+  {
     name: "GET /api/applications/[id]",
     expected: { anonymous: 401, candidate: 401, manager: 403, recruiter: 200 },
     run: async (f, cookie) => call((await routes.application()).GET, { id: f.mayaApp.id, cookie }),

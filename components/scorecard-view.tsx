@@ -17,7 +17,7 @@ export function RecommendationBadge({ value }: { value: Recommendation }) {
   );
 }
 
-function RatingDots({ value, label }: { value: number; label: string }) {
+export function RatingDots({ value, label }: { value: number; label: string }) {
   return (
     <span role="img" aria-label={`${label}: ${value} out of 5`} className="inline-flex gap-1">
       {[1, 2, 3, 4, 5].map((n) => (

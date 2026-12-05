@@ -224,6 +224,84 @@ create trigger scorecards_set_updated_at
   before update on public.scorecards
   for each row execute function public.set_updated_at();
 
+-- Interview scheduling --------------------------------------------------------
+-- The latest booking lives on the application. interview_notes are shared with the candidate
+-- (portal and notification emails); admin_notes never are. All five columns are null until an
+-- interview is scheduled.
+alter table public.applications add column if not exists interview_at timestamptz;
+alter table public.applications add column if not exists interview_format text;
+alter table public.applications add column if not exists interviewer_email text;
+alter table public.applications add column if not exists interview_link text;
+alter table public.applications add column if not exists interview_notes text;
+
+alter table public.applications drop constraint if exists applications_interview_check;
+alter table public.applications add constraint applications_interview_check check (
+  (interview_format is null or interview_format in ('video', 'phone', 'onsite'))
+  and (interview_at is null) = (interview_format is null)
+  and (interviewer_email is null
+       or (interviewer_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(interviewer_email) <= 254))
+  and (interview_link is null or (interview_link ~* '^https?://' and char_length(interview_link) <= 2048))
+  and char_length(coalesce(interview_notes, '')) <= 1000
+);
+
+alter table public.application_audit drop constraint if exists application_audit_action_check;
+alter table public.application_audit add constraint application_audit_action_check
+  check (action in (
+    'application_submitted', 'stage_changed', 'notes_updated', 'scorecard_submitted',
+    'interview_scheduled', 'candidate_withdrew'
+  ));
+
+-- Pipeline sorting and filtering ---------------------------------------------------
+-- scorecard_average is the mean of every criterion across all scorecards (1-5) and
+-- scorecard_recommendation is the most recent scorecard's recommendation. The API keeps both in step
+-- with scorecard_count; the update below fills them in for scorecards saved before these columns existed.
+alter table public.applications add column if not exists scorecard_average numeric(3, 2);
+alter table public.applications add column if not exists scorecard_recommendation text;
+
+alter table public.applications drop constraint if exists applications_scorecard_summary_check;
+alter table public.applications add constraint applications_scorecard_summary_check check (
+  (scorecard_average is null or scorecard_average between 1 and 5)
+  and (scorecard_recommendation is null or scorecard_recommendation in ('strong_hire', 'hire', 'no_hire'))
+);
+
+update public.applications a
+set scorecard_average = s.average,
+    scorecard_recommendation = s.recommendation
+from (
+  select application_id,
+         round(avg((technical + communication + problem_solving) / 3.0), 2) as average,
+         (array_agg(recommendation order by updated_at desc))[1] as recommendation
+  from public.scorecards
+  group by application_id
+) s
+where a.id = s.application_id
+  and a.scorecard_average is null;
+
+-- Sorts the pipeline by stage order rather than alphabetically.
+alter table public.applications add column if not exists status_rank smallint generated always as (
+  case status
+    when 'new' then 0
+    when 'screening' then 1
+    when 'recruiter_review' then 2
+    when 'manager_review' then 3
+    when 'shortlisted' then 4
+    when 'interview_scheduled' then 5
+    when 'interview_completed' then 6
+    when 'offer_pending' then 7
+    when 'offer_sent' then 8
+    when 'hired' then 9
+    when 'rejected' then 10
+    when 'withdrawn' then 11
+    else 12
+  end
+) stored;
+
+create index if not exists applications_status_rank_idx on public.applications (status_rank, created_at desc);
+create index if not exists applications_scorecard_average_idx
+  on public.applications (scorecard_average desc nulls last, created_at desc);
+create index if not exists application_audit_stage_idx
+  on public.application_audit (application_id, created_at) where action = 'stage_changed';
+
 alter table public.job_managers enable row level security;
 alter table public.scorecards enable row level security;
 alter table public.application_audit enable row level security;

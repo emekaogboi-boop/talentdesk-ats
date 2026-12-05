@@ -18,6 +18,9 @@ export const routes = {
   applications: () => import("@/app/api/applications/route"),
   applicationQueues: () => import("@/app/api/applications/queues/route"),
   application: () => import("@/app/api/applications/[id]/route"),
+  applicationCompare: () => import("@/app/api/applications/compare/route"),
+  applicationExport: () => import("@/app/api/applications/export/route"),
+  analytics: () => import("@/app/api/analytics/route"),
   resume: () => import("@/app/api/applications/[id]/resume/route"),
   demoLogin: () => import("@/app/api/auth/demo/route"),
   login: () => import("@/app/api/auth/login/route"),
@@ -47,6 +50,12 @@ const ENV_NAMES = [
   "SMTP_FROM",
   "SMTP_URL",
   "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_USER",
+  "SMTP_PASS",
+  "NOTIFY_WEBHOOK_URL",
+  "NOTIFY_WEBHOOK_SECRET",
+  "NOTIFY_EMAIL",
 ];
 
 export const STRONG_SECRET = "q7Lm2Xv9Rk4Tz8Wc1Nb6Hy3Pd5Fs0JgA";

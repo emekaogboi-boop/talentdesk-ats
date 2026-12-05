@@ -276,11 +276,13 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  extraWide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  extraWide?: boolean;
 }) {
   const titleId = useId();
   const panelRef = useDialog(onClose);
@@ -295,7 +297,7 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={`relative flex max-h-[92vh] w-full flex-col rounded-t-2xl border border-slate-200 bg-white shadow-xl focus:outline-none sm:rounded-2xl ${
-          wide ? "sm:max-w-2xl" : "sm:max-w-md"
+          extraWide ? "sm:max-w-6xl" : wide ? "sm:max-w-2xl" : "sm:max-w-md"
         }`}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
