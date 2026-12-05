@@ -8,6 +8,7 @@ import {
   resumeExtension,
   WORK_MODES,
   type ApplicationListQuery,
+  type CandidateOtpRequestPayload,
   type CandidateSessionPayload,
   type CreateApplicationPayload,
   type CreateJobPayload,
@@ -15,7 +16,6 @@ import {
   type JobListQuery,
   type ResumeFile,
   type ScorecardPayload,
-  type StatusLookupPayload,
   type UpdateApplicationPayload,
   type UpdateCandidateProfilePayload,
   type UpdateJobPayload,
@@ -283,23 +283,31 @@ export function validateCreateApplication(body: Raw): Validation<CreateApplicati
   return finish(r, stripUndefined(payload));
 }
 
-export function validateStatusLookup(body: Raw): Validation<StatusLookupPayload> {
-  const r = new Reader(body);
-  return finish(r, { email: r.email("email") ?? "" });
-}
-
 // Resume uploads ----------------------------------------------------------------
 
-const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+const PDF_HEADER_RE = /^%PDF-[12]\.\d/; // "%PDF-1.7", "%PDF-2.0"
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // DOCX files are zip archives
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+// Bidi overrides and zero-width characters can disguise a file's real extension.
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 function cleanFilename(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "";
-  const cleaned = base.replace(CONTROL_CHARS_RE, "").replace(/["<>:|?*]/g, "_").trim().slice(-120);
+  const base = (name.split(/[\\/]/).pop() ?? "").normalize("NFKC");
+  const cleaned = base
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(/["<>:|?*;]/g, "_")
+    .replace(/^\.+/, "")
+    .trim()
+    .slice(-120);
   if (/\.pdf$/i.test(cleaned) && cleaned.length > 4) return cleaned;
   if (/\.docx$/i.test(cleaned) && cleaned.length > 5) return cleaned;
   return `resume.${resumeExtension(base)}`;
+}
+
+function hasResumeSignature(bytes: Uint8Array, extension: "pdf" | "docx"): boolean {
+  if (extension === "docx") return ZIP_MAGIC.every((byte, i) => bytes[i] === byte);
+  return PDF_HEADER_RE.test(String.fromCharCode(...bytes.subarray(0, 8)));
 }
 
 export async function validateResumeFile(file: File): Promise<Validation<ResumeFile>> {
@@ -311,8 +319,7 @@ export async function validateResumeFile(file: File): Promise<Validation<ResumeF
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   // The extension and MIME type come from the client, so check the real content too.
-  const magic = resumeExtension(file.name) === "docx" ? ZIP_MAGIC : PDF_MAGIC;
-  if (!magic.every((byte, i) => bytes[i] === byte)) return fail("This doesn't look like a valid PDF or DOCX file");
+  if (!hasResumeSignature(bytes, resumeExtension(file.name))) return fail("This doesn't look like a valid PDF or DOCX file");
   return { ok: true, value: { filename: cleanFilename(file.name), bytes } };
 }
 
@@ -403,6 +410,14 @@ export function validateWithdraw(body: Raw): Validation<{ status: "withdrawn" }>
 
 export function validateCandidateSession(body: Raw): Validation<CandidateSessionPayload> {
   if (body.demo === true) return { ok: true, value: { demo: true } };
+  const r = new Reader(body);
+  const email = r.email("email") ?? "";
+  const rawCode = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
+  if (!/^\d{6}$/.test(rawCode)) r.errors.code ??= "Enter the 6-digit code";
+  return finish(r, { email, code: rawCode });
+}
+
+export function validateCandidateOtpRequest(body: Raw): Validation<CandidateOtpRequestPayload> {
   const r = new Reader(body);
   return finish(r, { email: r.email("email") ?? "" });
 }

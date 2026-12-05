@@ -22,12 +22,15 @@ export const GET = route(async (request: NextRequest, { params }: Ctx) => {
   const resume = await store.getResume(id);
   if (!resume) throw new HttpError(404, "Resume not found");
 
-  const disposition = request.nextUrl.searchParams.get("download") === "1" ? "attachment" : "inline";
-  const asciiName = resume.filename.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "'");
+  const extension = resumeExtension(resume.filename);
+  // Only PDFs may render inline; anything else is always a download.
+  const disposition =
+    extension === "pdf" && request.nextUrl.searchParams.get("download") !== "1" ? "inline" : "attachment";
+  const asciiName = resume.filename.replace(/[^\x20-\x7E]/g, "_").replace(/["\\;]/g, "_");
 
   return new NextResponse(resume.bytes as BodyInit, {
     headers: {
-      "Content-Type": RESUME_MIME_TYPES[resumeExtension(resume.filename)],
+      "Content-Type": RESUME_MIME_TYPES[extension],
       "Content-Length": String(resume.bytes.byteLength),
       "Content-Disposition": `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(resume.filename)}`,
       "Cache-Control": "private, no-store",

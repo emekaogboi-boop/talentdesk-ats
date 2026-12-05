@@ -7,6 +7,7 @@ import { PortalApp } from "@/components/portal/portal-app";
 import { SiteHeader } from "@/components/site-header";
 import { Spinner } from "@/components/ui";
 import { CANDIDATE_COOKIE, readCandidateToken } from "@/lib/candidate-session";
+import { isDemoModeActive } from "@/lib/config";
 import { getStore } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Candidate Portal · TalentDesk" };
@@ -23,7 +24,7 @@ async function Portal() {
         applications: await store.listCandidateApplications(email),
       }
     : null;
-  return <PortalApp demoAvailable={store.mode === "demo"} initial={initial} />;
+  return <PortalApp demoAvailable={isDemoModeActive()} initial={initial} />;
 }
 
 export default function PortalPage() {

@@ -1,23 +1,13 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { HttpError } from "./api";
+import { candidateSessionSecret } from "./config";
 
 export const CANDIDATE_COOKIE = "td_candidate";
 const SESSION_SECONDS = 60 * 60 * 8;
 
-declare global {
-  var __talentdeskCandidateSecret: Buffer | undefined;
-}
-
-// Set CANDIDATE_SESSION_SECRET in production so sessions survive restarts and work across instances.
-function secret(): string | Buffer {
-  const configured = process.env.CANDIDATE_SESSION_SECRET?.trim();
-  if (configured) return configured;
-  return (globalThis.__talentdeskCandidateSecret ??= randomBytes(32));
-}
-
 function sign(payload: string): string {
-  return createHmac("sha256", secret()).update(payload).digest("base64url");
+  return createHmac("sha256", candidateSessionSecret()).update(payload).digest("base64url");
 }
 
 export function createCandidateToken(email: string): string {

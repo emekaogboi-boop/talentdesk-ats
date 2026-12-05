@@ -1,21 +1,12 @@
 "use client";
 
-import { Check, Mail, SearchX, XCircle } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import {
-  apiFetch,
-  ClientApiError,
-  errorMessage,
-  formatDate,
-} from "@/lib/client";
+import { Check, LogOut, SearchX, XCircle } from "lucide-react";
+import { useState } from "react";
+import { apiFetch, ClientApiError, errorMessage, formatDate } from "@/lib/client";
 import { CANDIDATE_STATUS_LABELS, CANDIDATE_STATUS_STEPS } from "@/lib/candidate-portal";
-import type {
-  CandidateStatus,
-  PublicApplicationStatus,
-  StatusLookupPayload,
-  StatusLookupResponse,
-} from "@/lib/types";
-import { Button, ErrorAlert, Field, inputClass } from "./ui";
+import type { CandidateStatus, PublicApplicationStatus, StatusLookupResponse } from "@/lib/types";
+import { PortalLogin } from "./portal/portal-login";
+import { Button, ErrorAlert } from "./ui";
 
 const STAGE_HINTS: Record<CandidateStatus, string> = {
   received: "We've received your application and it's waiting for a first look.",
@@ -75,85 +66,67 @@ function StageTracker({ status }: { status: CandidateStatus }) {
   );
 }
 
-export function StatusLookup() {
-  const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState<string | undefined>();
+// Status is only shown after the candidate proves they own the email with a one-time code.
+export function StatusLookup({
+  initial,
+  demoAvailable,
+}: {
+  initial: PublicApplicationStatus[] | null;
+  demoAvailable: boolean;
+}) {
+  const [results, setResults] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [results, setResults] = useState<PublicApplicationStatus[] | null>(null);
-  const [searched, setSearched] = useState("");
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setEmailError(undefined);
-    setLoading(true);
-
-    const payload: StatusLookupPayload = { email };
+  async function load() {
     try {
-      const res = await apiFetch<StatusLookupResponse>("/api/status", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const res = await apiFetch<StatusLookupResponse>("/api/status");
       setResults(res.data);
-      setSearched(email.trim().toLowerCase());
+      setError(null);
     } catch (e) {
       setResults(null);
-      if (e instanceof ClientApiError && e.fields?.email) setEmailError(e.fields.email);
-      else setError(errorMessage(e));
-    } finally {
-      setLoading(false);
+      if (!(e instanceof ClientApiError && e.status === 401)) setError(errorMessage(e));
     }
+  }
+
+  async function signOut() {
+    try {
+      await apiFetch("/api/portal/session", { method: "DELETE" });
+      setResults(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  if (!results) {
+    return (
+      <div className="space-y-4">
+        {error && <ErrorAlert message={error} />}
+        <PortalLogin title="Verify your email" demoAvailable={demoAvailable} onSignedIn={load} />
+      </div>
+    );
   }
 
   return (
     <div className="space-y-6">
-      <form
-        onSubmit={onSubmit}
-        noValidate
-        className="rounded-xl border border-t-2 border-slate-200 border-t-indigo-500 bg-white p-6 shadow-sm"
-      >
-        <Field
-          label="Email you applied with"
-          htmlFor="status-email"
-          error={emailError}
-          hint="We'll only show the roles and review stages for this address."
-        >
-          <div className="relative">
-            <Mail className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" aria-hidden />
-            <input
-              id="status-email"
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={Boolean(emailError)}
-              aria-describedby={emailError ? "status-email-error" : undefined}
-              className={`${inputClass} pl-9`}
-            />
-          </div>
-        </Field>
-        <Button type="submit" loading={loading} className="mt-4 w-full">
-          {loading ? "Checking…" : "Check status"}
+      <div className="flex justify-end">
+        <Button variant="secondary" size="sm" onClick={() => void signOut()}>
+          <LogOut className="size-3.5" aria-hidden />
+          Sign out
         </Button>
-      </form>
+      </div>
 
       {error && <ErrorAlert message={error} />}
 
       <div aria-live="polite">
-        {results && results.length === 0 && (
+        {results.length === 0 && (
           <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
             <SearchX className="mx-auto size-6 text-slate-400" aria-hidden />
             <h2 className="mt-3 text-base font-semibold text-slate-900">No applications found</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              We couldn&apos;t find an application for {searched}. Check the spelling, or try the email you used when applying.
-            </p>
+            <p className="mt-1 text-sm text-slate-500">We couldn&apos;t find an application for your email address.</p>
           </div>
         )}
 
-        {results && results.length > 0 && (
+        {results.length > 0 && (
           <ul className="space-y-4">
             {results.map((item) => (
               <li

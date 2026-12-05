@@ -8,8 +8,8 @@ TalentDesk is a small applicant tracking system. Candidates browse open roles an
 - Browse open roles and filter by department or location.
 - Read the full role (summary, description, requirements, salary range).
 - Apply with a name, email, an optional PDF resume (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
-- Check the review stage of your applications at `/status` using the email you applied with. The lookup returns only role titles, stages and dates.
-- Sign in to the candidate portal at `/portal` with the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
+- Check the review stage of your applications at `/status`. Verify the email you applied with using a one-time code; the page then shows only role titles, stages and dates.
+- Sign in to the candidate portal at `/portal` with a one-time code sent to the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
 
 **Recruiters** (`/admin`)
 - An **Action Required** bar at the top of the dashboard counts *New Applications Awaiting Review*, *Pending Manager Feedback* (manager review or interview completed, with no scorecard yet) and *Offers Awaiting Decision* (offer pending or sent). Click a card to filter the applicant list to that queue.
@@ -89,11 +89,38 @@ Go to `/login` and click **One-Click Demo Recruiter** (opens `/admin`) or **One-
 
 The demo manager is assigned to Senior Frontend Engineer and Product Designer. These credentials only work against the in-memory demo store. Data resets when the server restarts. Do not deploy demo mode anywhere you would not want a public staff login.
 
-Demo staff session cookies use `AUTH_SECRET`, then `JWT_SECRET`, when either is configured. A built-in fallback keeps demo login working without those environment variables; set a strong secret for deployments where demo mode is enabled.
+Demo staff session cookies are signed with `AUTH_SECRET`. Outside production a missing `AUTH_SECRET` becomes a random per-process secret (sessions reset on restart); no secret is ever read from the source code.
 
 ### Demo candidate
 
-Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Set `CANDIDATE_SESSION_SECRET` in production so portal sessions survive restarts; without it a random per-process secret is used. Portal sign-in proves you know the email, like `/status`; add a magic link or one-time code before using it with real candidate data.
+Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Real candidate sign-in is the email-code flow described under [Security](#production-and-security-settings): in local demo mode the 6-digit code is printed to the server console instead of being emailed.
+
+### Production and security settings
+
+Production (`NODE_ENV=production`) fails closed. The server refuses to run, and every request returns a 500 with the reason in the server log, unless one of these is true:
+
+- **Supabase is configured** (all three variables) and `CANDIDATE_SESSION_SECRET` is a random string of at least 32 characters, and a code delivery channel is set (below).
+- **Demo mode is on purpose**: `TALENTDESK_DEMO_MODE=true` with strong `AUTH_SECRET` and `CANDIDATE_SESSION_SECRET` (32+ random characters each). This serves the public in-memory demo and its logins; use it for previews only.
+
+With demo mode off, the One-Click Demo buttons are not rendered, `/api/auth/demo` returns 404, and the built-in demo passwords are rejected by `/api/auth/login`.
+
+Candidate sign-in (`/portal` and `/status`) uses a one-time code:
+
+1. `POST /api/portal/otp` with `{ "email" }` emails a 6-digit code. The response is the same whether or not the email has applied.
+2. `POST /api/portal/session` with `{ "email", "code" }` starts the session. A code is hashed (HMAC) at rest, lives 10 minutes, works once, and locks after 5 wrong tries. Requests are rate limited per IP and per email. The limiter is in-memory per process, so put a shared limiter in front of multi-instance deployments.
+
+Deliver the codes with one of:
+
+| Variable | Purpose |
+| --- | --- |
+| `OTP_WEBHOOK_URL` (+ optional `OTP_WEBHOOK_SECRET`) | `https` endpoint that receives `{ type, to, code, expires_in_minutes, subject, text }` with `Authorization: Bearer <secret>` |
+| `SMTP_FROM` plus `SMTP_URL` (or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) | Send the email over SMTP |
+
+Other protections:
+
+- **CSRF.** `proxy.ts` rejects any `POST`, `PATCH`, `PUT` or `DELETE` under `/api/` whose `Origin` (or, if absent, `Referer`) is not this site. Requests with neither header are rejected. Add extra trusted origins, such as a `www` alias, to `TALENTDESK_ALLOWED_ORIGINS` (comma separated).
+- **Object-level access.** Hiring managers only reach candidates on their own open roles (resume, workspace and scorecard); candidates only see and withdraw their own applications. Anything else returns 404.
+- **Resumes** live in a private storage bucket and are streamed through `/api/applications/[id]/resume` after an authorization check. Uploads must start with a real `%PDF-1.x`/`%PDF-2.x` header (or a zip header for `.docx`), filenames are stripped of paths, control and bidi characters, and only PDFs may render inline.
 
 ### Use Supabase
 
@@ -132,6 +159,9 @@ Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as
 | `npm run build` | Production build and type check |
 | `npm start` | Serve the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the Vitest suite (config, candidate sign-in, access control, CSRF and rate limits, ATS workflows) |
+
+The suite runs against the in-memory demo store, so it needs no database or network. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build` on every push and pull request.
 
 ## API
 
@@ -150,4 +180,8 @@ Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as
 | `GET /api/manager` | Hiring manager | Assigned open roles and reviewable candidates |
 | `PUT /api/manager/applications/:id/scorecard` | Hiring manager | Submit or update a scorecard |
 | `POST /api/auth/login` | Public, rate-limited | Sign in (returns the user's role) |
+| `POST /api/auth/demo` | Demo mode only | One-click demo staff login (404 otherwise) |
+| `POST /api/portal/otp` | Public, rate-limited | Email a 6-digit sign-in code to a candidate |
+| `POST /api/portal/session` | Public, rate-limited | Verify the code and start a candidate session |
+| `GET /api/status` | Signed-in candidate | Role titles, stages and dates for your own applications |
 | `POST /api/auth/logout` | Public | Clear the session cookie |

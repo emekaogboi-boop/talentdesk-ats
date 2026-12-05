@@ -283,6 +283,27 @@ revoke all on public.application_events from anon, authenticated;
 revoke all on public.candidate_profiles from anon, authenticated;
 -- No policies: only the API (service role key) reads or writes these tables.
 
+-- One-time sign-in codes for the candidate portal and status page. Only an HMAC of the code is
+-- stored. A code expires after 10 minutes, works once, and locks after 5 wrong tries (the API enforces
+-- the attempt count). A new code for the same email replaces the old one.
+create table if not exists public.candidate_login_codes (
+  id           uuid primary key default gen_random_uuid(),
+  email        text not null,
+  code_hash    text not null,
+  attempts     integer not null default 0,
+  expires_at   timestamptz not null,
+  consumed_at  timestamptz,
+  created_at   timestamptz not null default now(),
+
+  constraint candidate_login_codes_email_lowercase check (email = lower(email))
+);
+
+create index if not exists candidate_login_codes_email_idx
+  on public.candidate_login_codes (email, created_at desc);
+
+alter table public.candidate_login_codes enable row level security;
+revoke all on public.candidate_login_codes from anon, authenticated;
+
 -- Resume files (PDF or DOCX) live in a private bucket. No storage policies are created, so only
 -- the service role key (used by the API) can read or write them; admins preview
 -- and download through /api/applications/[id]/resume.

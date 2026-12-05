@@ -7,16 +7,11 @@ import { apiFetch, ClientApiError, errorMessage } from "@/lib/client";
 import type { LoginResponse, StaffRole } from "@/lib/types";
 import { Button, ErrorAlert, Field, inputClass } from "./ui";
 
-const DEMO_ACCOUNTS = {
-  recruiter: { email: "recruiter@talentdesk.dev", password: "DemoRecruiter123!" },
-  hiring_manager: { email: "manager@talentdesk.dev", password: "DemoManager123!" },
-} as const satisfies Record<StaffRole, { email: string; password: string }>;
-
 const HOME: Record<StaffRole, string> = { recruiter: "/admin", hiring_manager: "/manager" };
 
 type Pending = "form" | StaffRole | null;
 
-export function LoginForm() {
+export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -47,10 +42,18 @@ export function LoginForm() {
     void signIn({ email, password }, "form");
   }
 
-  function demoLogin(role: StaffRole) {
-    setEmail(DEMO_ACCOUNTS[role].email);
-    setPassword(DEMO_ACCOUNTS[role].password);
-    void signIn(DEMO_ACCOUNTS[role], role);
+  async function demoLogin(role: StaffRole) {
+    setError(null);
+    setFieldErrors({});
+    setPending(role);
+    try {
+      await apiFetch("/api/auth/demo", { method: "POST", body: JSON.stringify({ role }) });
+      window.location.assign(HOME[role]);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPending(null);
+    }
   }
 
   const busy = pending !== null;
@@ -73,34 +76,38 @@ export function LoginForm() {
           Recruiters manage roles and the pipeline. Hiring managers review shortlisted candidates.
         </p>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <Button
-            onClick={() => demoLogin("recruiter")}
-            loading={pending === "recruiter"}
-            disabled={busy}
-            className="h-full flex-col py-3"
-          >
-            {pending !== "recruiter" && <UsersRound className="size-5" aria-hidden />}
-            One-Click Demo Recruiter
-          </Button>
-          <Button
-            onClick={() => demoLogin("hiring_manager")}
-            loading={pending === "hiring_manager"}
-            disabled={busy}
-            className="h-full flex-col border-violet-700 bg-violet-600 py-3 hover:bg-violet-700"
-          >
-            {pending !== "hiring_manager" && <ClipboardCheck className="size-5" aria-hidden />}
-            One-Click Demo Hiring Manager
-          </Button>
-        </div>
+        {demoAvailable && (
+          <>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <Button
+                onClick={() => demoLogin("recruiter")}
+                loading={pending === "recruiter"}
+                disabled={busy}
+                className="h-full flex-col py-3"
+              >
+                {pending !== "recruiter" && <UsersRound className="size-5" aria-hidden />}
+                One-Click Demo Recruiter
+              </Button>
+              <Button
+                onClick={() => demoLogin("hiring_manager")}
+                loading={pending === "hiring_manager"}
+                disabled={busy}
+                className="h-full flex-col border-violet-700 bg-violet-600 py-3 hover:bg-violet-700"
+              >
+                {pending !== "hiring_manager" && <ClipboardCheck className="size-5" aria-hidden />}
+                One-Click Demo Hiring Manager
+              </Button>
+            </div>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-          <span className="h-px flex-1 bg-slate-200" />
-          or sign in with email
-          <span className="h-px flex-1 bg-slate-200" />
-        </div>
+            <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
+              <span className="h-px flex-1 bg-slate-200" />
+              or sign in with email
+              <span className="h-px flex-1 bg-slate-200" />
+            </div>
+          </>
+        )}
 
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <form onSubmit={onSubmit} noValidate className={`space-y-4 ${demoAvailable ? "" : "mt-5"}`}>
           {error && Object.keys(fieldErrors).length === 0 && <ErrorAlert message={error} />}
           <Field label="Email" htmlFor="email" error={fieldErrors.email}>
             <input

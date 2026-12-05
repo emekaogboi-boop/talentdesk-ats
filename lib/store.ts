@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { assertRuntimeConfig, authSecret, isProduction } from "./config";
 import { getAnonClient, getServiceClient, isSupabaseConfigured } from "./supabase";
 import { slugify } from "./validation";
 import {
@@ -62,8 +63,22 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
 ];
 
 export const DEMO_ADMIN_EMAIL = DEMO_ACCOUNTS[0].email;
-export const DEMO_ADMIN_PASSWORD = DEMO_ACCOUNTS[0].password;
 const DEMO_MANAGER_EMAIL = "manager@talentdesk.dev";
+
+// The one-click demo logins. They stay on the server so the credentials never ship in client code.
+export function demoCredentials(role: StaffRole): { email: string; password: string } {
+  const email = role === "recruiter" ? "recruiter@talentdesk.dev" : DEMO_MANAGER_EMAIL;
+  const account = DEMO_ACCOUNTS.find((a) => a.email === email) as DemoAccount;
+  return { email: account.email, password: account.password };
+}
+
+export function isDemoCredential(email: string, password: string): boolean {
+  let match = false;
+  for (const account of DEMO_ACCOUNTS) {
+    if (safeEqual(email.toLowerCase(), account.email) && safeEqual(password, account.password)) match = true;
+  }
+  return match;
+}
 // Seeded with several applications at different stages for portal demos.
 export const DEMO_CANDIDATE_EMAIL = "maya.chen@example.com";
 const DEMO_CANDIDATE_NAME = "Maya Chen";
@@ -131,7 +146,16 @@ export interface Store {
   withdrawApplication(id: string, email: string): Promise<CandidateApplication | null>;
   getCandidateProfile(email: string): Promise<CandidateProfile>;
   saveCandidateProfile(email: string, patch: UpdateCandidateProfilePayload): Promise<CandidateProfile>;
+
+  // Sign-in codes. Only the hash is stored; issuing a new code invalidates any earlier one for the email.
+  issueCandidateOtp(email: string, codeHash: string, expiresAt: Date): Promise<void>;
+  // Counts the attempt, then checks the hash. A code works once, expires, and locks after OTP_MAX_ATTEMPTS tries.
+  verifyCandidateOtp(email: string, codeHash: string): Promise<OtpResult>;
 }
+
+export type OtpResult = "ok" | "invalid" | "locked";
+
+export const OTP_MAX_ATTEMPTS = 5;
 
 const WITHDRAWABLE_STATUSES = APPLICATION_STATUSES.filter(canWithdraw);
 
@@ -230,11 +254,16 @@ function staffFromAuthUser(user: { email?: string; app_metadata?: Record<string,
 // Demo store ------------------------------------------------------------------
 
 const SESSION_SECONDS = 60 * 60 * 8;
-const FALLBACK_SESSION_SECRET = "talentdesk-demo-session-signing-key-change-me";
 
 function sessionSecret(): Buffer {
-  const configured = process.env.AUTH_SECRET?.trim() || process.env.JWT_SECRET?.trim();
-  return Buffer.from(configured || FALLBACK_SESSION_SECRET);
+  return Buffer.from(authSecret());
+}
+
+interface DemoOtp {
+  codeHash: string;
+  expiresAt: number;
+  attempts: number;
+  consumed: boolean;
 }
 
 interface DemoState {
@@ -249,6 +278,8 @@ interface DemoState {
   audit: AuditEntry[];
   profiles: Map<string, CandidateProfile>;
   resumes: Map<string, ResumeFile>;
+  // Latest sign-in code per candidate email.
+  otps: Map<string, DemoOtp>;
   sessionSecret: Buffer;
 }
 
@@ -620,13 +651,16 @@ function seedDemoState(): DemoState {
     audit,
     profiles: new Map(),
     resumes,
+    otps: new Map(),
     sessionSecret: sessionSecret(),
   };
 }
 
 function demoState(): DemoState {
-  // A state object from before roles existed (e.g. kept alive by dev hot reload) has no audit log.
-  if (!globalThis.__talentdeskDemo?.audit) globalThis.__talentdeskDemo = seedDemoState();
+  // A state object from before roles or sign-in codes existed (e.g. kept alive by dev hot reload) is rebuilt.
+  if (!globalThis.__talentdeskDemo?.audit || !globalThis.__talentdeskDemo.otps) {
+    globalThis.__talentdeskDemo = seedDemoState();
+  }
   return globalThis.__talentdeskDemo;
 }
 
@@ -1057,6 +1091,21 @@ function createDemoStore(): Store {
       const merged = mergeProfile(await this.getCandidateProfile(email), patch);
       demoState().profiles.set(email, merged);
       return { ...merged };
+    },
+
+    async issueCandidateOtp(email, codeHash, expiresAt) {
+      demoState().otps.set(email, { codeHash, expiresAt: expiresAt.getTime(), attempts: 0, consumed: false });
+    },
+
+    async verifyCandidateOtp(email, codeHash) {
+      const { otps } = demoState();
+      const otp = otps.get(email);
+      if (!otp || otp.consumed || otp.expiresAt <= Date.now()) return "invalid";
+      if (otp.attempts >= OTP_MAX_ATTEMPTS) return "locked";
+      otp.attempts += 1;
+      if (!safeEqual(otp.codeHash, codeHash)) return otp.attempts >= OTP_MAX_ATTEMPTS ? "locked" : "invalid";
+      otp.consumed = true;
+      return "ok";
     },
   };
 }
@@ -1611,6 +1660,56 @@ function createSupabaseStore(): Store {
       if (error) throwDbError(error);
       return data as CandidateProfile;
     },
+
+    async issueCandidateOtp(email, codeHash, expiresAt) {
+      await db.from("candidate_login_codes").delete().lt("expires_at", new Date().toISOString());
+      const { error: clearError } = await db.from("candidate_login_codes").delete().eq("email", email);
+      if (clearError) throwDbError(clearError);
+      const { error } = await db
+        .from("candidate_login_codes")
+        .insert({ email, code_hash: codeHash, expires_at: expiresAt.toISOString() });
+      if (error) throwDbError(error);
+    },
+
+    async verifyCandidateOtp(email, codeHash) {
+      const { data, error } = await db
+        .from("candidate_login_codes")
+        .select("id, code_hash, attempts, expires_at")
+        .eq("email", email)
+        .is("consumed_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throwDbError(error);
+      const row = data as { id: string; code_hash: string; attempts: number; expires_at: string } | null;
+      if (!row || new Date(row.expires_at).getTime() <= Date.now()) return "invalid";
+      if (row.attempts >= OTP_MAX_ATTEMPTS) return "locked";
+
+      // The attempt is counted before the comparison, and only one concurrent request can win this
+      // update, so parallel guesses can't get more than OTP_MAX_ATTEMPTS tries.
+      const { data: counted, error: countError } = await db
+        .from("candidate_login_codes")
+        .update({ attempts: row.attempts + 1 })
+        .eq("id", row.id)
+        .eq("attempts", row.attempts)
+        .is("consumed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (countError) throwDbError(countError);
+      if (!counted) return "invalid";
+
+      if (!safeEqual(row.code_hash, codeHash)) return row.attempts + 1 >= OTP_MAX_ATTEMPTS ? "locked" : "invalid";
+
+      const { data: consumed, error: consumeError } = await db
+        .from("candidate_login_codes")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", row.id)
+        .is("consumed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (consumeError) throwDbError(consumeError);
+      return consumed ? "ok" : "invalid";
+    },
   };
 }
 
@@ -1618,13 +1717,17 @@ function createSupabaseStore(): Store {
 
 let cached: Store | undefined;
 
-// Uses Supabase when all three env keys are set, otherwise the seeded in-memory demo.
+// Uses Supabase when all three env keys are set. The seeded in-memory demo is only for local runs,
+// or for production when TALENTDESK_DEMO_MODE=true is set on purpose. Anything else throws.
 export function getStore(): Store {
   if (!cached) {
+    assertRuntimeConfig();
     cached = isSupabaseConfigured() ? createSupabaseStore() : createDemoStore();
     if (cached.mode === "demo") {
       console.info(
-        `[talentdesk] Supabase env keys not set, using the in-memory demo store (login: ${DEMO_ADMIN_EMAIL}).`,
+        isProduction()
+          ? "[talentdesk] TALENTDESK_DEMO_MODE=true: serving the in-memory demo store with public demo logins."
+          : `[talentdesk] Supabase env keys not set, using the in-memory demo store (login: ${DEMO_ADMIN_EMAIL}).`,
       );
     }
   }

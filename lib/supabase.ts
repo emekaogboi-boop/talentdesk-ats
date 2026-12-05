@@ -23,6 +23,17 @@ export function isSupabaseConfigured(): boolean {
   }
 }
 
+// Names the variables that are missing or still hold placeholder values.
+export function supabaseEnvProblems(): string[] {
+  const { url, anonKey, serviceRoleKey } = readEnv();
+  const problems: string[] = [];
+  if (!isRealValue(url)) problems.push("NEXT_PUBLIC_SUPABASE_URL missing");
+  if (!isRealValue(anonKey)) problems.push("NEXT_PUBLIC_SUPABASE_ANON_KEY missing");
+  if (!isRealValue(serviceRoleKey)) problems.push("SUPABASE_SERVICE_ROLE_KEY missing");
+  if (problems.length === 0 && !isSupabaseConfigured()) problems.push("NEXT_PUBLIC_SUPABASE_URL is not a valid http(s) URL");
+  return problems;
+}
+
 const clientOptions = {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 };

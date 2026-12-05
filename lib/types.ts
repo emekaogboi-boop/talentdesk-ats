@@ -243,11 +243,7 @@ export interface ResumeFile {
   bytes: Uint8Array;
 }
 
-export interface StatusLookupPayload {
-  email: string;
-}
-
-// The only application data candidates can see: no ids, names, notes or other applicants.
+// The only application data the status page shows: no ids, names, notes or other applicants.
 export interface PublicApplicationStatus {
   job_title: string;
   status: CandidateStatus;
@@ -307,7 +303,11 @@ export interface CandidateProfile {
 
 export type UpdateCandidateProfilePayload = Partial<Omit<CandidateProfile, "email" | "updated_at">>;
 
-export type CandidateSessionPayload = { email: string } | { demo: true };
+export interface CandidateOtpRequestPayload {
+  email: string;
+}
+
+export type CandidateSessionPayload = { email: string; code: string } | { demo: true };
 
 export interface CandidatePortalData {
   profile: CandidateProfile;
