@@ -173,7 +173,7 @@ export function JobFormModal({ job, onClose, onSaved }: Props) {
           />
         </Field>
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+        <div className="flex justify-end gap-2 border-t border-line pt-4">
           <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>

@@ -83,9 +83,9 @@ export function PortalApp({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Signed in as</p>
-          <p className="text-sm font-semibold text-slate-900">{profile.full_name || profile.email}</p>
-          <p className="text-xs text-slate-500">{profile.email}</p>
+          <p className="font-mono text-[10px] uppercase tracking-widest text-muted">Signed in as</p>
+          <p className="font-display text-lg font-medium text-ink">{profile.full_name || profile.email}</p>
+          <p className="text-xs text-muted">{profile.email}</p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void signOut()}>
           <LogOut className="size-3.5" aria-hidden />
@@ -95,7 +95,7 @@ export function PortalApp({
 
       {error && <ErrorAlert message={error} />}
 
-      <div role="tablist" aria-label="Portal sections" className="flex gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label="Portal sections" className="flex gap-1 border-b border-line">
         {TABS.map(({ id, label, icon: Icon }) => {
           const selected = tab === id;
           return (
@@ -107,16 +107,16 @@ export function PortalApp({
               aria-selected={selected}
               aria-controls={`portal-panel-${id}`}
               onClick={() => setTab(id)}
-              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus ${
                 selected
-                  ? "border-indigo-600 text-indigo-700"
-                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                  ? "border-focus text-link"
+                  : "border-transparent text-muted hover:border-line hover:text-ink"
               }`}
             >
               <Icon className="size-4" aria-hidden />
               {label}
               {id === "applications" && (
-                <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">{applications.length}</span>
+                <span className="rounded-sm bg-alt px-1.5 font-mono text-[11px] tabular-nums text-muted">{applications.length}</span>
               )}
             </button>
           );

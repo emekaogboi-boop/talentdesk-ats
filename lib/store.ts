@@ -1,17 +1,21 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { assertRuntimeConfig, authSecret, isProduction } from "./config";
 import { getAnonClient, getServiceClient, isSupabaseConfigured } from "./supabase";
 import { slugify } from "./validation";
 import {
   canWithdraw,
+  interviewEventText,
   isCandidateVisibleChange,
   statusEventText,
   toCandidateApplication,
   toCandidateStatus,
 } from "./candidate-portal";
+import { averageRating, defaultDirection, matchesSearch, sortApplications } from "./pipeline";
 import {
   ACTION_QUEUES,
   ACTION_QUEUE_STATUSES,
   APPLICATION_STATUSES,
+  INTERVIEW_FORMAT_LABELS,
   MANAGER_VISIBLE_STATUSES,
   RECOMMENDATION_LABELS,
   RESUME_MIME_TYPES,
@@ -20,6 +24,7 @@ import {
 import type {
   ActionCounts,
   ActionQueue,
+  AnalyticsInput,
   Application,
   ApplicationDetail,
   ApplicationListQuery,
@@ -34,6 +39,7 @@ import type {
   UpdateCandidateProfilePayload,
   CreateApplicationPayload,
   CreateJobPayload,
+  InterviewDetails,
   Job,
   JobListQuery,
   JobStatus,
@@ -62,8 +68,22 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
 ];
 
 export const DEMO_ADMIN_EMAIL = DEMO_ACCOUNTS[0].email;
-export const DEMO_ADMIN_PASSWORD = DEMO_ACCOUNTS[0].password;
 const DEMO_MANAGER_EMAIL = "manager@talentdesk.dev";
+
+// The one-click demo logins. They stay on the server so the credentials never ship in client code.
+export function demoCredentials(role: StaffRole): { email: string; password: string } {
+  const email = role === "recruiter" ? "recruiter@talentdesk.dev" : DEMO_MANAGER_EMAIL;
+  const account = DEMO_ACCOUNTS.find((a) => a.email === email) as DemoAccount;
+  return { email: account.email, password: account.password };
+}
+
+export function isDemoCredential(email: string, password: string): boolean {
+  let match = false;
+  for (const account of DEMO_ACCOUNTS) {
+    if (safeEqual(email.toLowerCase(), account.email) && safeEqual(password, account.password)) match = true;
+  }
+  return match;
+}
 // Seeded with several applications at different stages for portal demos.
 export const DEMO_CANDIDATE_EMAIL = "maya.chen@example.com";
 const DEMO_CANDIDATE_NAME = "Maya Chen";
@@ -88,6 +108,11 @@ export interface StaffSession {
 
 export type AdminJobListQuery = JobListQuery & { status?: JobStatus | "all" };
 
+export interface UpdatedApplication {
+  application: ApplicationWithJob;
+  previous_status: ApplicationStatus;
+}
+
 export interface Store {
   readonly mode: "supabase" | "demo";
 
@@ -109,9 +134,13 @@ export interface Store {
   ): Promise<{ data: ApplicationWithJob[]; total: number }>;
   // Application plus its scorecards and audit log, for the recruiter's candidate drawer.
   getApplicationDetail(id: string): Promise<ApplicationDetail | null>;
-  // Changing the stage or the internal notes is recorded in the audit log under the actor.
-  updateApplication(id: string, payload: UpdateApplicationPayload, actor: StaffUser): Promise<ApplicationWithJob | null>;
+  // Changing the stage, the internal notes or the interview booking is recorded in the audit log under the actor.
+  // Interview details are only accepted while the application is (or is being moved) in interview_scheduled:
+  // otherwise a "conflict" StoreError is thrown. Moving into that stage without details clears an older booking.
+  updateApplication(id: string, payload: UpdateApplicationPayload, actor: StaffUser): Promise<UpdatedApplication | null>;
   countActionQueues(): Promise<ActionCounts>;
+  // The minimum data the analytics panel needs: applications, jobs and every recorded stage change.
+  getAnalyticsInput(): Promise<AnalyticsInput>;
   getResume(applicationId: string): Promise<ResumeFile | null>;
   // Public lookup: exposes only role title, stage and dates for the given (lowercase) email.
   lookupStatus(email: string): Promise<PublicApplicationStatus[]>;
@@ -131,7 +160,16 @@ export interface Store {
   withdrawApplication(id: string, email: string): Promise<CandidateApplication | null>;
   getCandidateProfile(email: string): Promise<CandidateProfile>;
   saveCandidateProfile(email: string, patch: UpdateCandidateProfilePayload): Promise<CandidateProfile>;
+
+  // Sign-in codes. Only the hash is stored; issuing a new code invalidates any earlier one for the email.
+  issueCandidateOtp(email: string, codeHash: string, expiresAt: Date): Promise<void>;
+  // Counts the attempt, then checks the hash. A code works once, expires, and locks after OTP_MAX_ATTEMPTS tries.
+  verifyCandidateOtp(email: string, codeHash: string): Promise<OtpResult>;
 }
+
+export type OtpResult = "ok" | "invalid" | "locked";
+
+export const OTP_MAX_ATTEMPTS = 5;
 
 const WITHDRAWABLE_STATUSES = APPLICATION_STATUSES.filter(canWithdraw);
 
@@ -157,6 +195,43 @@ function mergeProfile(current: CandidateProfile, patch: UpdateCandidateProfilePa
 }
 
 const WITHDRAW_CONFLICT = "This application can no longer be withdrawn";
+const INTERVIEW_STAGE_CONFLICT = "Interview details can only be saved for an application in the Interview scheduled stage";
+
+type InterviewColumns = Pick<
+  Application,
+  "interview_at" | "interview_format" | "interviewer_email" | "interview_link" | "interview_notes"
+>;
+
+// Passing null clears the booking.
+function interviewColumns(interview: InterviewDetails | null): InterviewColumns {
+  return {
+    interview_at: interview?.scheduled_at ?? null,
+    interview_format: interview?.format ?? null,
+    interviewer_email: interview?.interviewer_email ?? null,
+    interview_link: interview?.meeting_link ?? null,
+    interview_notes: interview?.notes ?? null,
+  };
+}
+
+function interviewAuditDetail(interview: InterviewDetails): string {
+  return `${INTERVIEW_FORMAT_LABELS[interview.format]} on ${new Date(interview.scheduled_at).toUTCString()} with ${interview.interviewer_email}`;
+}
+
+// A booking is replaced, or cleared when the application re-enters the stage without new details.
+function interviewChange(
+  payload: Pick<UpdateApplicationPayload, "status" | "interview">,
+  previous: ApplicationStatus,
+): InterviewColumns | null {
+  if (payload.interview) return interviewColumns(payload.interview);
+  if (payload.status === "interview_scheduled" && previous !== "interview_scheduled") return interviewColumns(null);
+  return null;
+}
+
+function assertInterviewStage(payload: UpdateApplicationPayload, previous: ApplicationStatus) {
+  if (payload.interview && (payload.status ?? previous) !== "interview_scheduled") {
+    throw new StoreError("conflict", INTERVIEW_STAGE_CONFLICT);
+  }
+}
 
 function safeEqual(a: string, b: string): boolean {
   const ha = createHash("sha256").update(a).digest();
@@ -227,14 +302,19 @@ function staffFromAuthUser(user: { email?: string; app_metadata?: Record<string,
   return { email, role, name: typeof fullName === "string" && fullName ? fullName : email.split("@")[0] };
 }
 
-// Demo store ------------------------------------------------------------------
+// Demo store
 
 const SESSION_SECONDS = 60 * 60 * 8;
-const FALLBACK_SESSION_SECRET = "talentdesk-demo-session-signing-key-change-me";
 
 function sessionSecret(): Buffer {
-  const configured = process.env.AUTH_SECRET?.trim() || process.env.JWT_SECRET?.trim();
-  return Buffer.from(configured || FALLBACK_SESSION_SECRET);
+  return Buffer.from(authSecret());
+}
+
+interface DemoOtp {
+  codeHash: string;
+  expiresAt: number;
+  attempts: number;
+  consumed: boolean;
 }
 
 interface DemoState {
@@ -249,6 +329,8 @@ interface DemoState {
   audit: AuditEntry[];
   profiles: Map<string, CandidateProfile>;
   resumes: Map<string, ResumeFile>;
+  // Latest sign-in code per candidate email.
+  otps: Map<string, DemoOtp>;
   sessionSecret: Buffer;
 }
 
@@ -428,6 +510,9 @@ function seedDemoState(): DemoState {
     status,
     admin_notes: null,
     scorecard_count: 0,
+    scorecard_average: null,
+    scorecard_recommendation: null,
+    ...interviewColumns(null),
     created_at: daysAgo(days),
     updated_at: daysAgo(days),
     ...extras,
@@ -441,6 +526,13 @@ function seedDemoState(): DemoState {
       cover_letter: "I have spent six years building design-system-heavy React apps and would love to bring that here.",
       skills_summary: "Design systems, React, TypeScript, accessibility, Figma.",
       admin_notes: "Strong portfolio. Technical screen booked for Friday.",
+      ...interviewColumns({
+        scheduled_at: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+        format: "video",
+        interviewer_email: DEMO_MANAGER_EMAIL,
+        meeting_link: "https://meet.example.com/talentdesk-technical-screen",
+        notes: "Technical screen, about 60 minutes. Have a laptop with an editor ready for a short pairing exercise.",
+      }),
     }),
     applicant(0, "Daniel Okafor", "daniel.okafor@example.com", "new", 1, {
       resume_url: "https://example.com/resumes/daniel-okafor.pdf",
@@ -569,6 +661,17 @@ function seedDemoState(): DemoState {
     "Thanks for the great conversation. We'd like to book your technical screen for Friday. Please reply with a time that suits you.",
     daysAgo(1.9),
   );
+  const mayaInterview = interviewEventText("video");
+  addEvent(applications[0], "message", mayaInterview.title, mayaInterview.body, daysAgo(1.5));
+  addAudit(applications[0], "interview_scheduled", recruiter, daysAgo(1.5), {
+    detail: interviewAuditDetail({
+      scheduled_at: applications[0].interview_at as string,
+      format: "video",
+      interviewer_email: DEMO_MANAGER_EMAIL,
+      meeting_link: null,
+      notes: null,
+    }),
+  });
 
   const resumes = new Map<string, ResumeFile>();
   const maya = applications[0];
@@ -580,31 +683,64 @@ function seedDemoState(): DemoState {
     resume_size: mayaResume.byteLength,
   });
 
-  // One finished scorecard so the recruiter's drawer has feedback to show.
-  const elena = applications.find((a) => a.email === "elena.petrova@example.com") as Application;
-  const scorecardAt = daysAgo(5);
-  const elenaCard: Scorecard = {
-    id: randomUUID(),
-    application_id: elena.id,
-    reviewer_email: DEMO_MANAGER_EMAIL,
-    reviewer_name: "Marcus Hale",
-    technical: 5,
-    communication: 4,
-    problem_solving: 5,
-    recommendation: "strong_hire",
-    summary:
-      "Clear leader of the group. Broke down the micro-frontend migration question into sensible stages and was candid about what went wrong last time. Would raise the bar on the team.",
-    created_at: scorecardAt,
-    updated_at: scorecardAt,
+  // Finished scorecards so the recruiter's drawer and the comparison view have feedback to show.
+  const seededCard = (
+    app: Application,
+    ratings: [number, number, number],
+    recommendation: Scorecard["recommendation"],
+    summary: string,
+    daysBack: number,
+  ): Scorecard => {
+    const at = daysAgo(daysBack);
+    const card: Scorecard = {
+      id: randomUUID(),
+      application_id: app.id,
+      reviewer_email: DEMO_MANAGER_EMAIL,
+      reviewer_name: "Marcus Hale",
+      technical: ratings[0],
+      communication: ratings[1],
+      problem_solving: ratings[2],
+      recommendation,
+      summary,
+      created_at: at,
+      updated_at: at,
+    };
+    app.scorecard_count = 1;
+    app.scorecard_average = averageRating([card]);
+    app.scorecard_recommendation = recommendation;
+    addAudit(
+      app,
+      "scorecard_submitted",
+      { actor_name: "Marcus Hale", actor_role: "hiring_manager" },
+      at,
+      { detail: scorecardAuditDetail(card) },
+    );
+    return card;
   };
-  elena.scorecard_count = 1;
-  addAudit(
-    elena,
-    "scorecard_submitted",
-    { actor_name: "Marcus Hale", actor_role: "hiring_manager" },
-    scorecardAt,
-    { detail: scorecardAuditDetail(elenaCard) },
-  );
+  const byEmail = (email: string) => applications.find((a) => a.email === email) as Application;
+  const seededScorecards = [
+    seededCard(
+      byEmail("elena.petrova@example.com"),
+      [5, 4, 5],
+      "strong_hire",
+      "Clear leader of the group. Broke down the micro-frontend migration question into sensible stages and was candid about what went wrong last time. Would raise the bar on the team.",
+      5,
+    ),
+    seededCard(
+      byEmail("tomas.rivera@example.com"),
+      [4, 3, 4],
+      "hire",
+      "Solid on testing strategy and Storybook workflows. Needs a nudge to explain trade-offs out loud, but the fundamentals are strong.",
+      3,
+    ),
+    seededCard(
+      byEmail("maya.chen@example.com"),
+      [4, 5, 4],
+      "hire",
+      "Excellent communicator with deep design-system experience. Portfolio review showed careful accessibility work.",
+      3,
+    ),
+  ];
 
   const jobManagers = new Map<string, string>([
     [jobs[0].id, DEMO_MANAGER_EMAIL],
@@ -616,17 +752,20 @@ function seedDemoState(): DemoState {
     jobManagers,
     applications,
     events,
-    scorecards: [elenaCard],
+    scorecards: seededScorecards,
     audit,
     profiles: new Map(),
     resumes,
+    otps: new Map(),
     sessionSecret: sessionSecret(),
   };
 }
 
 function demoState(): DemoState {
-  // A state object from before roles existed (e.g. kept alive by dev hot reload) has no audit log.
-  if (!globalThis.__talentdeskDemo?.audit) globalThis.__talentdeskDemo = seedDemoState();
+  // A state object from before roles or sign-in codes existed (e.g. kept alive by dev hot reload) is rebuilt.
+  if (!globalThis.__talentdeskDemo?.audit || !globalThis.__talentdeskDemo.otps) {
+    globalThis.__talentdeskDemo = seedDemoState();
+  }
   return globalThis.__talentdeskDemo;
 }
 
@@ -654,14 +793,22 @@ function readDemoToken(token: string): StaffUser | null {
   }
 }
 
+// Demo timestamps never repeat or go backwards, so audit logs and scorecards sort deterministically
+// even when several writes land in the same millisecond.
+let lastDemoTick = 0;
+function demoNow(): string {
+  lastDemoTick = Math.max(Date.now(), lastDemoTick + 1);
+  return new Date(lastDemoTick).toISOString();
+}
+
 function matches(haystack: string, needle: string): boolean {
   return haystack.toLowerCase().includes(needle.toLowerCase());
 }
 
 function createDemoStore(): Store {
   const withJob = (app: Application): ApplicationWithJob => {
-    const { id, slug, title, department } = demoState().jobs.find((j) => j.id === app.job_id) as Job;
-    return { ...app, job: { id, slug, title, department } };
+    const { id, slug, title, department, requirements } = demoState().jobs.find((j) => j.id === app.job_id) as Job;
+    return { ...app, job: { id, slug, title, department, requirements: [...requirements] } };
   };
 
   const withManager = (job: Job): StaffJob => ({
@@ -691,7 +838,7 @@ function createDemoStore(): Store {
       to_status: null,
       detail: null,
       ...extra,
-      created_at: new Date().toISOString(),
+      created_at: demoNow(),
     });
   };
 
@@ -853,6 +1000,9 @@ function createDemoStore(): Store {
         status: "new",
         admin_notes: null,
         scorecard_count: 0,
+        scorecard_average: null,
+        scorecard_recommendation: null,
+        ...interviewColumns(null),
         created_at: now,
         updated_at: now,
       };
@@ -870,17 +1020,18 @@ function createDemoStore(): Store {
       return { id };
     },
 
-    async listApplications({ job_id, status, queue, q, page, page_size }) {
+    async listApplications({ job_id, status, queue, recommendation, q, sort, dir, page, page_size }) {
       const filtered = demoState()
         .applications.filter((a) => !job_id || a.job_id === job_id)
         .filter((a) => !status || a.status === status)
         .filter((a) => !queue || inQueue(a, queue))
-        .filter((a) => !q || matches(a.full_name, q) || matches(a.email, q))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        .filter((a) => !recommendation || a.scorecard_recommendation === recommendation)
+        .filter((a) => !q || matchesSearch(a, q));
+      const sorted = sortApplications(filtered, sort, dir);
       const start = (page - 1) * page_size;
       return {
-        total: filtered.length,
-        data: filtered.slice(start, start + page_size).map((a) => structuredClone(withJob(a))),
+        total: sorted.length,
+        data: sorted.slice(start, start + page_size).map((a) => structuredClone(withJob(a))),
       };
     },
 
@@ -904,9 +1055,11 @@ function createDemoStore(): Store {
       const app = state.applications.find((a) => a.id === id);
       if (!app) return null;
       const previous = app.status;
+      assertInterviewStage(payload, previous);
       const previousNotes = app.admin_notes;
-      const now = new Date().toISOString();
-      Object.assign(app, payload, { updated_at: now });
+      const now = demoNow();
+      const { interview, ...fields } = payload;
+      Object.assign(app, fields, interviewChange(payload, previous), { updated_at: now });
       const staff = { actor_name: actor.name, actor_role: actor.role };
       if (payload.status && payload.status !== previous) {
         logAudit(id, "stage_changed", staff, { from_status: previous, to_status: payload.status });
@@ -915,10 +1068,40 @@ function createDemoStore(): Store {
           state.events.push({ id: randomUUID(), application_id: id, kind: "status", title, body, created_at: now });
         }
       }
+      if (interview) {
+        logAudit(id, "interview_scheduled", staff, { detail: interviewAuditDetail(interview) });
+        const { title, body } = interviewEventText(interview.format);
+        state.events.push({ id: randomUUID(), application_id: id, kind: "message", title, body, created_at: now });
+      }
       if (payload.admin_notes !== undefined && payload.admin_notes !== previousNotes) {
         logAudit(id, "notes_updated", staff, { detail: "Internal notes updated" });
       }
-      return structuredClone(withJob(app));
+      return { application: structuredClone(withJob(app)), previous_status: previous };
+    },
+
+    async getAnalyticsInput() {
+      const state = demoState();
+      return {
+        jobs: state.jobs.map(({ id, title, department, status, published_at }) => ({
+          id,
+          title,
+          department,
+          status,
+          published_at,
+        })),
+        applications: state.applications.map(({ id, job_id, status, created_at, updated_at }) => ({
+          id,
+          job_id,
+          status,
+          created_at,
+          updated_at,
+        })),
+        transitions: state.audit.flatMap((entry) =>
+          entry.action === "stage_changed" && entry.to_status
+            ? [{ application_id: entry.application_id, to_status: entry.to_status, created_at: entry.created_at }]
+            : [],
+        ),
+      };
     },
 
     async countActionQueues() {
@@ -960,8 +1143,8 @@ function createDemoStore(): Store {
         );
       return {
         manager: { email: manager.email, name: manager.name },
-        roles: jobs.map(({ id, title, department, location, work_mode, summary }) => ({
-          job: { id, title, department, location, work_mode, summary },
+        roles: jobs.map(({ id, title, department, location, work_mode, summary, requirements }) => ({
+          job: { id, title, department, location, work_mode, summary, requirements: [...requirements] },
           candidate_count: candidates.filter((c) => c.job_id === id).length,
         })),
         candidates,
@@ -978,7 +1161,7 @@ function createDemoStore(): Store {
       const app = state.applications.find((a) => a.id === applicationId);
       if (!app || !managerCanSee(app, reviewer.email)) return null;
 
-      const now = new Date().toISOString();
+      const now = demoNow();
       const existing = state.scorecards.find(
         (s) => s.application_id === applicationId && s.reviewer_email === reviewer.email,
       );
@@ -990,6 +1173,8 @@ function createDemoStore(): Store {
         state.scorecards.push(card);
       }
       app.scorecard_count = state.scorecards.filter((s) => s.application_id === applicationId).length;
+      app.scorecard_average = averageRating(state.scorecards.filter((s) => s.application_id === applicationId));
+      app.scorecard_recommendation = payload.recommendation;
       logAudit(
         applicationId,
         "scorecard_submitted",
@@ -1058,12 +1243,27 @@ function createDemoStore(): Store {
       demoState().profiles.set(email, merged);
       return { ...merged };
     },
+
+    async issueCandidateOtp(email, codeHash, expiresAt) {
+      demoState().otps.set(email, { codeHash, expiresAt: expiresAt.getTime(), attempts: 0, consumed: false });
+    },
+
+    async verifyCandidateOtp(email, codeHash) {
+      const { otps } = demoState();
+      const otp = otps.get(email);
+      if (!otp || otp.consumed || otp.expiresAt <= Date.now()) return "invalid";
+      if (otp.attempts >= OTP_MAX_ATTEMPTS) return "locked";
+      otp.attempts += 1;
+      if (!safeEqual(otp.codeHash, codeHash)) return otp.attempts >= OTP_MAX_ATTEMPTS ? "locked" : "invalid";
+      otp.consumed = true;
+      return "ok";
+    },
   };
 }
 
-// Supabase store --------------------------------------------------------------
+// Supabase store
 
-const APPLICATION_SELECT = "*, job:jobs!inner(id, slug, title, department)";
+const APPLICATION_SELECT = "*, job:jobs!inner(id, slug, title, department, requirements)";
 const RESUME_BUCKET = "resumes";
 
 interface PgError {
@@ -1075,6 +1275,23 @@ function throwDbError(error: PgError): never {
   if (error.code === "23505") throw new StoreError("conflict", "Duplicate value");
   if (error.code === "23503") throw new StoreError("job_unavailable", "Referenced job does not exist");
   throw new Error(`Supabase error${error.code ? ` ${error.code}` : ""}: ${error.message}`);
+}
+
+const READ_PAGE_SIZE = 1000;
+const READ_MAX_PAGES = 100;
+
+// PostgREST caps every response, so larger tables are read one page at a time.
+async function readAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: PgError | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let index = 0; index < READ_MAX_PAGES; index++) {
+    const { data, error } = await page(index * READ_PAGE_SIZE, (index + 1) * READ_PAGE_SIZE - 1);
+    if (error) throwDbError(error);
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < READ_PAGE_SIZE) break;
+  }
+  return rows;
 }
 
 function createSupabaseStore(): Store {
@@ -1170,7 +1387,9 @@ function createSupabaseStore(): Store {
   async function candidateApplications(email: string, onlyId?: string): Promise<CandidateApplication[]> {
     let req = db
       .from("applications")
-      .select("id, status, created_at, updated_at, job:jobs!inner(title, department)")
+      .select(
+        "id, status, created_at, updated_at, interview_at, interview_format, interview_link, interview_notes, job:jobs!inner(title, department)",
+      )
       .eq("email", email)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -1182,6 +1401,10 @@ function createSupabaseStore(): Store {
       status: ApplicationStatus;
       created_at: string;
       updated_at: string;
+      interview_at: string | null;
+      interview_format: Application["interview_format"];
+      interview_link: string | null;
+      interview_notes: string | null;
       job: { title: string; department: string };
     }[];
     if (rows.length === 0) return [];
@@ -1339,19 +1562,27 @@ function createSupabaseStore(): Store {
       return { id };
     },
 
-    async listApplications({ job_id, status, queue, q, page, page_size }) {
-      let req = db
-        .from("applications")
-        .select(APPLICATION_SELECT, { count: "exact" })
-        .order("created_at", { ascending: false })
-        .range((page - 1) * page_size, page * page_size - 1);
+    async listApplications({ job_id, status, queue, recommendation, q, sort = "created_at", dir, page, page_size }) {
+      const ascending = (dir ?? defaultDirection(sort)) === "asc";
+      let req = db.from("applications").select(APPLICATION_SELECT, { count: "exact" });
       if (job_id) req = req.eq("job_id", job_id);
       if (status) req = req.eq("status", status);
       if (queue) {
         req = req.in("status", [...ACTION_QUEUE_STATUSES[queue]]);
         if (queue === "feedback") req = req.eq("scorecard_count", 0);
       }
-      if (q) req = req.or(`full_name.ilike.%${q}%,email.ilike.%${q}%`);
+      if (recommendation) req = req.eq("scorecard_recommendation", recommendation);
+      if (q) {
+        req = req.or(
+          `full_name.ilike.%${q}%,email.ilike.%${q}%,skills_summary.ilike.%${q}%,admin_notes.ilike.%${q}%`,
+        );
+      }
+      if (sort === "status") req = req.order("status_rank", { ascending });
+      else if (sort === "rating") req = req.order("scorecard_average", { ascending, nullsFirst: false });
+      else req = req.order("created_at", { ascending });
+      // Newest first within equal values, then id so paging never repeats or skips a row.
+      if (sort !== "created_at") req = req.order("created_at", { ascending: false });
+      req = req.order("id").range((page - 1) * page_size, page * page_size - 1);
       const { data, error, count } = await req;
       if (error) throwDbError(error);
       return { data: data as unknown as ApplicationWithJob[], total: count ?? 0 };
@@ -1382,27 +1613,57 @@ function createSupabaseStore(): Store {
         .maybeSingle();
       if (readError) throwDbError(readError);
       const previous = current as { status: ApplicationStatus; admin_notes: string | null } | null;
+      if (!previous) return null;
+      assertInterviewStage(payload, previous.status);
+
+      const { interview, ...fields } = payload;
       const { data, error } = await db
         .from("applications")
-        .update(payload)
+        .update({ ...fields, ...interviewChange(payload, previous.status) })
         .eq("id", id)
         .select(APPLICATION_SELECT)
         .maybeSingle();
       if (error) throwDbError(error);
-      if (data && previous) {
-        const staff = { actor_name: actor.name, actor_role: actor.role };
-        if (payload.status && payload.status !== previous.status) {
-          await addAudit(id, "stage_changed", staff, { from_status: previous.status, to_status: payload.status });
-          if (isCandidateVisibleChange(previous.status, payload.status)) {
-            const { title, body } = statusEventText(payload.status);
-            await addEvent(id, "status", title, body);
-          }
-        }
-        if (payload.admin_notes !== undefined && payload.admin_notes !== previous.admin_notes) {
-          await addAudit(id, "notes_updated", staff, { detail: "Internal notes updated" });
+      if (!data) return null;
+
+      const staff = { actor_name: actor.name, actor_role: actor.role };
+      if (payload.status && payload.status !== previous.status) {
+        await addAudit(id, "stage_changed", staff, { from_status: previous.status, to_status: payload.status });
+        if (isCandidateVisibleChange(previous.status, payload.status)) {
+          const { title, body } = statusEventText(payload.status);
+          await addEvent(id, "status", title, body);
         }
       }
-      return (data as unknown as ApplicationWithJob | null) ?? null;
+      if (interview) {
+        await addAudit(id, "interview_scheduled", staff, { detail: interviewAuditDetail(interview) });
+        const { title, body } = interviewEventText(interview.format);
+        await addEvent(id, "message", title, body);
+      }
+      if (payload.admin_notes !== undefined && payload.admin_notes !== previous.admin_notes) {
+        await addAudit(id, "notes_updated", staff, { detail: "Internal notes updated" });
+      }
+      return { application: data as unknown as ApplicationWithJob, previous_status: previous.status };
+    },
+
+    async getAnalyticsInput() {
+      const [jobs, applications, transitions] = await Promise.all([
+        readAll<AnalyticsInput["jobs"][number]>((from, to) =>
+          db.from("jobs").select("id, title, department, status, published_at").order("id").range(from, to),
+        ),
+        readAll<AnalyticsInput["applications"][number]>((from, to) =>
+          db.from("applications").select("id, job_id, status, created_at, updated_at").order("id").range(from, to),
+        ),
+        readAll<AnalyticsInput["transitions"][number]>((from, to) =>
+          db
+            .from("application_audit")
+            .select("application_id, to_status, created_at")
+            .eq("action", "stage_changed")
+            .not("to_status", "is", null)
+            .order("id")
+            .range(from, to),
+        ),
+      ]);
+      return { jobs, applications, transitions };
     },
 
     async countActionQueues() {
@@ -1464,7 +1725,7 @@ function createSupabaseStore(): Store {
 
       const { data: jobRows, error: jobError } = await db
         .from("jobs")
-        .select("id, title, department, location, work_mode, summary")
+        .select("id, title, department, location, work_mode, summary, requirements")
         .in("id", jobIds)
         .eq("status", "open")
         .order("title");
@@ -1529,14 +1790,19 @@ function createSupabaseStore(): Store {
         .single();
       if (error) throwDbError(error);
 
-      const { count, error: countError } = await db
+      const { data: cards, error: cardsError } = await db
         .from("scorecards")
-        .select("id", { count: "exact", head: true })
+        .select("technical, communication, problem_solving")
         .eq("application_id", applicationId);
-      if (countError) throwDbError(countError);
+      if (cardsError) throwDbError(cardsError);
+      const all = (cards ?? []) as Pick<Scorecard, "technical" | "communication" | "problem_solving">[];
       const { error: updateError } = await db
         .from("applications")
-        .update({ scorecard_count: count ?? 1 })
+        .update({
+          scorecard_count: all.length,
+          scorecard_average: averageRating(all),
+          scorecard_recommendation: payload.recommendation,
+        })
         .eq("id", applicationId);
       if (updateError) throwDbError(updateError);
 
@@ -1611,20 +1877,74 @@ function createSupabaseStore(): Store {
       if (error) throwDbError(error);
       return data as CandidateProfile;
     },
+
+    async issueCandidateOtp(email, codeHash, expiresAt) {
+      await db.from("candidate_login_codes").delete().lt("expires_at", new Date().toISOString());
+      const { error: clearError } = await db.from("candidate_login_codes").delete().eq("email", email);
+      if (clearError) throwDbError(clearError);
+      const { error } = await db
+        .from("candidate_login_codes")
+        .insert({ email, code_hash: codeHash, expires_at: expiresAt.toISOString() });
+      if (error) throwDbError(error);
+    },
+
+    async verifyCandidateOtp(email, codeHash) {
+      const { data, error } = await db
+        .from("candidate_login_codes")
+        .select("id, code_hash, attempts, expires_at")
+        .eq("email", email)
+        .is("consumed_at", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throwDbError(error);
+      const row = data as { id: string; code_hash: string; attempts: number; expires_at: string } | null;
+      if (!row || new Date(row.expires_at).getTime() <= Date.now()) return "invalid";
+      if (row.attempts >= OTP_MAX_ATTEMPTS) return "locked";
+
+      // The attempt is counted before the comparison, and only one concurrent request can win this
+      // update, so parallel guesses can't get more than OTP_MAX_ATTEMPTS tries.
+      const { data: counted, error: countError } = await db
+        .from("candidate_login_codes")
+        .update({ attempts: row.attempts + 1 })
+        .eq("id", row.id)
+        .eq("attempts", row.attempts)
+        .is("consumed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (countError) throwDbError(countError);
+      if (!counted) return "invalid";
+
+      if (!safeEqual(row.code_hash, codeHash)) return row.attempts + 1 >= OTP_MAX_ATTEMPTS ? "locked" : "invalid";
+
+      const { data: consumed, error: consumeError } = await db
+        .from("candidate_login_codes")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", row.id)
+        .is("consumed_at", null)
+        .select("id")
+        .maybeSingle();
+      if (consumeError) throwDbError(consumeError);
+      return consumed ? "ok" : "invalid";
+    },
   };
 }
 
-// Entry point -----------------------------------------------------------------
+// Entry point
 
 let cached: Store | undefined;
 
-// Uses Supabase when all three env keys are set, otherwise the seeded in-memory demo.
+// Uses Supabase when all three env keys are set. The seeded in-memory demo is only for local runs,
+// or for production when TALENTDESK_DEMO_MODE=true is set on purpose. Anything else throws.
 export function getStore(): Store {
   if (!cached) {
+    assertRuntimeConfig();
     cached = isSupabaseConfigured() ? createSupabaseStore() : createDemoStore();
     if (cached.mode === "demo") {
       console.info(
-        `[talentdesk] Supabase env keys not set, using the in-memory demo store (login: ${DEMO_ADMIN_EMAIL}).`,
+        isProduction()
+          ? "[talentdesk] TALENTDESK_DEMO_MODE=true: serving the in-memory demo store with public demo logins."
+          : `[talentdesk] Supabase env keys not set, using the in-memory demo store (login: ${DEMO_ADMIN_EMAIL}).`,
       );
     }
   }

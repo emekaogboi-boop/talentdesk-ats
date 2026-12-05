@@ -64,6 +64,23 @@ export const RECOMMENDATION_LABELS: Record<Recommendation, string> = {
   no_hire: "No Hire",
 };
 
+export const INTERVIEW_FORMATS = ["video", "phone", "onsite"] as const;
+export type InterviewFormat = (typeof INTERVIEW_FORMATS)[number];
+
+export const INTERVIEW_FORMAT_LABELS: Record<InterviewFormat, string> = {
+  video: "Video call",
+  phone: "Phone call",
+  onsite: "On-site",
+};
+
+export const APPLICATION_SORTS = ["created_at", "status", "rating"] as const;
+export type ApplicationSort = (typeof APPLICATION_SORTS)[number];
+
+export const SORT_DIRECTIONS = ["asc", "desc"] as const;
+export type SortDirection = (typeof SORT_DIRECTIONS)[number];
+
+export const MAX_COMPARE_CANDIDATES = 3;
+
 export const SCORECARD_CRITERIA = [
   { key: "technical", label: "Technical / Role Skill" },
   { key: "communication", label: "Communication" },
@@ -134,12 +151,30 @@ export interface Application {
   admin_notes: string | null;
   // Number of hiring manager scorecards on file.
   scorecard_count: number;
+  // Mean of every criterion across all scorecards (1-5), and the most recent scorecard's recommendation.
+  scorecard_average: number | null;
+  scorecard_recommendation: Recommendation | null;
+  // Latest interview booking. All five are null until an interview is scheduled.
+  // Unlike admin_notes, interview_notes are shared with the candidate.
+  interview_at: string | null;
+  interview_format: InterviewFormat | null;
+  interviewer_email: string | null;
+  interview_link: string | null;
+  interview_notes: string | null;
   created_at: string;
   updated_at: string;
 }
 
+export interface InterviewDetails {
+  scheduled_at: string;
+  format: InterviewFormat;
+  interviewer_email: string;
+  meeting_link: string | null;
+  notes: string | null;
+}
+
 export type ApplicationWithJob = Application & {
-  job: Pick<Job, "id" | "slug" | "title" | "department">;
+  job: Pick<Job, "id" | "slug" | "title" | "department" | "requirements">;
 };
 
 export interface Scorecard {
@@ -166,6 +201,7 @@ export type AuditAction =
   | "stage_changed"
   | "notes_updated"
   | "scorecard_submitted"
+  | "interview_scheduled"
   | "candidate_withdrew";
 
 export interface AuditEntry {
@@ -209,7 +245,7 @@ export interface ManagerCandidate {
 }
 
 export interface ManagerRole {
-  job: Pick<Job, "id" | "title" | "department" | "location" | "work_mode" | "summary">;
+  job: Pick<Job, "id" | "title" | "department" | "location" | "work_mode" | "summary" | "requirements">;
   candidate_count: number;
 }
 
@@ -217,6 +253,53 @@ export interface ManagerWorkspaceData {
   manager: { email: string; name: string };
   roles: ManagerRole[];
   candidates: ManagerCandidate[];
+}
+
+// Recruitment analytics
+
+export interface AnalyticsInput {
+  jobs: Pick<Job, "id" | "title" | "department" | "status" | "published_at">[];
+  applications: Pick<Application, "id" | "job_id" | "status" | "created_at" | "updated_at">[];
+  // Every stage change on record, in any order.
+  transitions: { application_id: string; to_status: ApplicationStatus; created_at: string }[];
+}
+
+export interface StageAnalytics {
+  stage: ApplicationStatus;
+  // Applications that were in this stage or got past it.
+  reached: number;
+  // Applications sitting in this stage right now.
+  current: number;
+  // Share (0-1) of those that reached this stage and also reached the next one.
+  conversion_to_next: number | null;
+  avg_days_in_stage: number | null;
+}
+
+export interface RoleProgress {
+  job_id: string;
+  title: string;
+  department: string;
+  days_open: number | null;
+  total: number;
+  active: number;
+  interviewing: number;
+  offers: number;
+  hired: number;
+  furthest_stage: ApplicationStatus | null;
+  // Furthest pipeline stage reached by a live candidate, as a percentage of the whole pipeline.
+  progress_percent: number;
+}
+
+export interface RecruitmentAnalytics {
+  as_of: string;
+  total_applications: number;
+  hired: number;
+  rejected: number;
+  withdrawn: number;
+  // Hired divided by all applications (0-1).
+  overall_conversion: number | null;
+  stages: StageAnalytics[];
+  roles: RoleProgress[];
 }
 
 // Request payloads
@@ -243,11 +326,7 @@ export interface ResumeFile {
   bytes: Uint8Array;
 }
 
-export interface StatusLookupPayload {
-  email: string;
-}
-
-// The only application data candidates can see: no ids, names, notes or other applicants.
+// The only application data the status page shows: no ids, names, notes or other applicants.
 export interface PublicApplicationStatus {
   job_title: string;
   status: CandidateStatus;
@@ -255,7 +334,7 @@ export interface PublicApplicationStatus {
   updated_at: string;
 }
 
-// Candidate portal ------------------------------------------------------------
+// Candidate portal
 // Everything below is safe to show to the candidate who owns the application.
 // It never carries admin_notes, internal ids for other people, or the raw internal status.
 
@@ -278,12 +357,22 @@ export interface CandidateTimelineEvent {
   created_at: string;
 }
 
+// The interview booking as the candidate sees it. The interviewer's email stays internal.
+export interface CandidateInterview {
+  scheduled_at: string;
+  format: InterviewFormat;
+  meeting_link: string | null;
+  notes: string | null;
+}
+
 export interface CandidateApplication {
   id: string;
   job_title: string;
   department: string;
   status: CandidateStatus;
   next_action: string;
+  // Set only while the application is in the interview_scheduled stage.
+  interview: CandidateInterview | null;
   can_withdraw: boolean;
   applied_at: string;
   updated_at: string;
@@ -307,7 +396,11 @@ export interface CandidateProfile {
 
 export type UpdateCandidateProfilePayload = Partial<Omit<CandidateProfile, "email" | "updated_at">>;
 
-export type CandidateSessionPayload = { email: string } | { demo: true };
+export interface CandidateOtpRequestPayload {
+  email: string;
+}
+
+export type CandidateSessionPayload = { email: string; code: string } | { demo: true };
 
 export interface CandidatePortalData {
   profile: CandidateProfile;
@@ -317,6 +410,8 @@ export interface CandidatePortalData {
 export interface UpdateApplicationPayload {
   status?: ApplicationStatus;
   admin_notes?: string | null;
+  // Booking details. Only valid together with, or while in, the interview_scheduled stage.
+  interview?: InterviewDetails;
 }
 
 export interface CreateJobPayload {
@@ -354,7 +449,11 @@ export interface ApplicationListQuery {
   status?: ApplicationStatus;
   // Restricts the list to one "Action Required" queue.
   queue?: ActionQueue;
+  // Matches name, email, skills or recruiter notes.
   q?: string;
+  recommendation?: Recommendation;
+  sort?: ApplicationSort;
+  dir?: SortDirection;
   page?: number;
   page_size?: number;
 }
@@ -390,6 +489,8 @@ export type ManagerWorkspaceResponse = ApiData<ManagerWorkspaceData>;
 export type ScorecardResponse = ApiData<Scorecard>;
 export type LoginResponse = ApiData<StaffUser>;
 export type ApplicationsResponse = Paginated<ApplicationWithJob>;
+export type CompareResponse = ApiData<ApplicationDetail[]>;
+export type AnalyticsResponse = ApiData<RecruitmentAnalytics>;
 export type ApplicationResponse = ApiData<ApplicationWithJob>;
 export type CreateApplicationResponse = ApiData<{ id: string }>;
 export type StatusLookupResponse = ApiData<PublicApplicationStatus[]>;

@@ -49,22 +49,22 @@ export function ResumeDropzone({ file, onChange, error }: Props) {
 
   return (
     <div>
-      <span className="mb-1 block text-sm font-medium text-slate-700">
-        Resume <span className="font-normal text-slate-400">(PDF or DOCX, required)</span>
+      <span className="mb-1 block text-sm font-medium text-ink">
+        Resume <span className="font-normal text-fog">(PDF or DOCX, required)</span>
       </span>
 
       {file ? (
-        <div className="flex items-center gap-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5">
-          <FileText className="size-5 shrink-0 text-indigo-600" aria-hidden />
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-alt px-3 py-2.5">
+          <FileText className="size-5 shrink-0 text-link" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-900">{file.name}</p>
-            <p className="text-xs text-slate-500">{formatFileSize(file.size)}</p>
+            <p className="truncate text-sm font-medium text-ink">{file.name}</p>
+            <p className="text-xs text-muted">{formatFileSize(file.size)}</p>
           </div>
           <button
             type="button"
             onClick={clear}
             aria-label="Remove resume"
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-200"
+            className="rounded-md p-1 text-muted hover:bg-line"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -78,15 +78,15 @@ export function ResumeDropzone({ file, onChange, error }: Props) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-600/20 ${
-            dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 bg-white hover:border-indigo-400 hover:bg-slate-50"
-          } ${message ? "border-red-300" : ""}`}
+          className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors focus-within:border-focus focus-within:ring-2 focus-within:ring-info/25 ${
+            dragging ? "border-focus bg-info-bg" : "border-line bg-surface hover:border-line hover:bg-alt"
+          } ${message ? "border-error/30" : ""}`}
         >
-          <UploadCloud className="size-6 text-indigo-500" aria-hidden />
-          <span className="text-sm text-slate-700">
-            <span className="font-medium text-indigo-700">Choose a file</span> or drag it here
+          <UploadCloud className="size-6 text-brass-text" aria-hidden />
+          <span className="text-sm text-ink">
+            <span className="font-medium text-link">Choose a file</span> or drag it here
           </span>
-          <span className="text-xs text-slate-500">PDF or DOCX, up to 5 MB</span>
+          <span className="text-xs text-muted">PDF or DOCX, up to 5 MB</span>
           <input
             ref={inputRef}
             id={inputId}
@@ -101,7 +101,7 @@ export function ResumeDropzone({ file, onChange, error }: Props) {
       )}
 
       {message && (
-        <p id={`${inputId}-error`} role="alert" className="mt-1 text-xs text-red-600">
+        <p id={`${inputId}-error`} role="alert" className="mt-1 text-xs text-error">
           {message}
         </p>
       )}

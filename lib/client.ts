@@ -112,6 +112,14 @@ export function formatSalary(job: Pick<Job, "salary_min" | "salary_max" | "salar
   return min !== null ? `From ${formatMoney(min, currency, true)}` : `Up to ${formatMoney(max as number, currency, true)}`;
 }
 
+const FEATURED_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+// Roles published in the last two weeks get the brass accent on the careers board.
+export function isFeaturedRole(job: Pick<Job, "published_at">, now: number = Date.now()): boolean {
+  if (!job.published_at) return false;
+  return now - Date.parse(job.published_at) <= FEATURED_WINDOW_MS;
+}
+
 export function formatDate(iso: string | null): string {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

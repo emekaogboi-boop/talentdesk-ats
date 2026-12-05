@@ -5,24 +5,49 @@ TalentDesk is a small applicant tracking system. Candidates browse open roles an
 ## What it does
 
 **Candidates**
-- Browse open roles and filter by department or location.
+- Browse open roles from a Midnight Navy landing page. The search pill (role and location) and the sticky filter sidebar (department, work mode, employment type) narrow the list together; active filters show as removable pills with a **Clear all** link. Roles published in the last 14 days get the brass top accent and a NEW tag.
 - Read the full role (summary, description, requirements, salary range).
 - Apply with a name, email, an optional PDF resume (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
-- Check the review stage of your applications at `/status` using the email you applied with. The lookup returns only role titles, stages and dates.
-- Sign in to the candidate portal at `/portal` with the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
+- Check the review stage of your applications at `/status`. Verify the email you applied with using a one-time code; the page then shows only role titles, stages and dates.
+- Sign in to the candidate portal at `/portal` with a one-time code sent to the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
 
 **Recruiters** (`/admin`)
+- The candidate drawer opens with **Screening insights** (see [Screening insights](#screening-insights)): an application brief, a role-alignment breakdown with verbatim excerpts, and interview prompts for the requirements the application doesn't evidence.
 - An **Action Required** bar at the top of the dashboard counts *New Applications Awaiting Review*, *Pending Manager Feedback* (manager review or interview completed, with no scorecard yet) and *Offers Awaiting Decision* (offer pending or sent). Click a card to filter the applicant list to that queue.
 - Create, edit, publish, close, and reopen jobs. Drafts stay hidden from the public. A job can name a **hiring manager** by email; that assignment is internal and never appears on public job data.
-- Review applicants with search, status and job filters, and pagination. Open **View details** for the candidate drawer: contact info, resume preview/download, the hiring managers' scorecards, **Internal recruiter notes** (never sent to `/portal` or to hiring managers) and an **Audit & stage history** log of every stage change, note edit, scorecard and withdrawal.
-- Move applicants through `new`, `screening`, `recruiter_review`, `manager_review`, `shortlisted`, `interview_scheduled`, `interview_completed`, `offer_pending`, `offer_sent`, `hired` and `rejected`. Candidates can also move themselves to `withdrawn`.
+- Review applicants with multi-field search (name, email, skills and recruiter notes), filters for stage, role and manager recommendation, pagination, and sorting by applied date, pipeline stage order or manager rating (column headers or the sort menu). Each row shows the average manager rating and latest recommendation. Open **View details** for the candidate drawer: contact info, resume preview/download, the interview booking, the hiring managers' scorecards, **Internal recruiter notes** (never sent to `/portal` or to hiring managers) and an **Audit & stage history** log of every stage change, note edit, scorecard, interview booking and withdrawal.
+- Tick up to three applicants and choose **Compare** for a side-by-side view of stage, qualifications, resume highlights and manager scorecards.
+- Choose **Export CSV** to download every applicant matching the current search, filters and sort (recruiter notes are left out, and cells that start with `=`, `+`, `-` or `@` are escaped so spreadsheets don't run them as formulas).
+- Open the **Analytics** tab for stage-by-stage conversion, average time in each stage and progress for every open role.
+- Move applicants through `new`, `screening`, `recruiter_review`, `manager_review`, `shortlisted`, `interview_scheduled`, `interview_completed`, `offer_pending`, `offer_sent`, `hired` and `rejected`. Candidates can also move themselves to `withdrawn`. Moving someone to `interview_scheduled` opens a form for the date and time, format (video, phone or on-site), interviewer email, meeting link and notes; the same form reschedules from the drawer. The time, format, link and notes show on the candidate's portal card and timeline; the interviewer's email and recruiter notes never do.
 - Track open roles, total applicants, and scheduled interviews on the dashboard.
 
 **Hiring managers** (`/manager`)
 - See only the open roles assigned to them and the candidates in `manager_review`, `shortlisted`, `interview_scheduled` or `interview_completed` for those roles. They never see recruiter notes, the audit log, other managers' scorecards, or candidates on other roles.
+- Open **Screening insights** in the candidate drawer for the same brief, alignment breakdown and targeted prompts, built only from the fields the candidate submitted.
 - Use the standardized interview questions (`lib/interview-questions.ts`) and fill in a structured scorecard: 1-5 ratings for Technical / Role Skill, Communication and Problem Solving, a Strong Hire / Hire / No Hire recommendation, and summary feedback. One scorecard per manager per candidate; resubmitting updates it. It shows up in the recruiter's candidate drawer right away.
 
 Internal stages map to the simplified candidate labels in one place, `lib/candidate-portal.ts`: `new` is "Application received"; `screening`, `recruiter_review`, `manager_review` and `shortlisted` are "In review"; `interview_scheduled`, `interview_completed` and `offer_pending` are "Interview stage"; `offer_sent` is "Offer stage". `/portal` and `/status` only ever return those labels. Moving between two stages that look the same to the candidate adds no timeline entry.
+
+## Screening insights
+
+`lib/screening-insights.ts` turns a job's requirements and a candidate's submitted application into a decision-support summary for the recruiter drawer and the hiring manager workspace. It is plain TypeScript: no AI model, no external service and no network call. The same input always gives the same output.
+
+- **Role alignment.** Each requirement is reduced to its meaningful words (aliases such as `js` and `nodejs` are normalised). It is *evidenced* when the application's skills, cover note or work setup text contains them, *partly evidenced* when only some appear, and *not found* when none do. Each item lists the words found and not found, plus up to two excerpts copied verbatim from the application. Requirements that mention years get a note that the application can't confirm them.
+- **Interview prompts.** For requirements that are missing, can't be compared or only partly covered, it picks questions from `lib/interview-questions.ts` (matched to the Technical, Communication or Problem Solving criterion) and adds a follow-up naming the gap.
+- **Application brief.** A short summary of what the candidate submitted: role, location, skills listed, links and resume on file, start date and the first sentences of the cover note. It never infers experience that isn't written down.
+
+It does not score, rank or reject anyone, and it cannot read the resume file; the panel says so. A person makes every decision. To support this view, `ApplicationWithJob.job` and the manager workspace roles now include the job's `requirements`.
+
+## Interface (Capitol design system)
+
+The public pages, candidate portal, recruiter dashboard and manager workspace share one editorial style.
+
+- **Type.** Fraunces (display serif, headings and the hero), Inter (interface text, with the `cv11` and `ss01` features on) and JetBrains Mono (uppercase metadata, status badges and tabular numbers), loaded with `next/font/google`. The build downloads these fonts, so it needs internet access.
+- **Colour.** Semantic tokens live in `app/globals.css` as CSS variables and are exposed to Tailwind through `@theme` (`bg-canvas`, `bg-surface`, `border-line`, `text-ink`, `text-muted`, `bg-cta`, `text-success`, and so on). Light mode uses Ivory, Pure White, Parchment and Stone with Midnight Navy, Burgundy and Antique Brass accents. Midnight dark mode swaps in navy surfaces, ivory text and a Brass call to action.
+- **Theme toggle.** Light, System and Midnight, in the site header, the recruiter sidebar and the manager header. The choice is saved in `localStorage` (`talentdesk-theme`) and applied before first paint; System follows `prefers-color-scheme`.
+- **States.** Lists and panels show shimmer skeletons while loading, dashed empty states and inline error alerts with a retry, and every control has a visible focus ring. Animations respect `prefers-reduced-motion`.
+- The "Trusted by hiring teams at" names on the landing page are placeholder text in `components/landing-hero.tsx`; replace them with real employers or remove them.
 
 Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants for your records.
 
@@ -32,7 +57,7 @@ Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants f
 | --- | --- |
 | Framework | Next.js App Router (Cache Components enabled) |
 | Language | TypeScript, strict mode |
-| Styling | Tailwind CSS 4 |
+| Styling | Tailwind CSS 4 with the Capitol theme tokens in `app/globals.css` |
 | Database | Supabase PostgreSQL with Row-Level Security |
 | Auth | Supabase Auth, admin role in `app_metadata` |
 
@@ -40,12 +65,14 @@ Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants f
 app/                 Pages and API route handlers
   api/               jobs, applications, auth/login, auth/logout, portal (candidate session, data, profile)
   admin/             Server-checked admin page
-components/          Careers board, job detail, admin dashboard
+components/          Careers board, job detail, admin dashboard, manager workspace, screening insights panel, theme toggle
 lib/
   store.ts           Data layer: Supabase store and in-memory demo store
   validation.ts      Request parsing, allowlisted fields, size limits
   auth.ts            Session cookie helpers and role guards (recruiter, hiring manager)
   rate-limit.ts      Per-IP limiter for login and applications
+  screening-insights.ts  Deterministic role alignment, interview prompts and application brief
+  theme.ts           Theme preference storage key and the pre-paint script
 supabase/schema.sql  Tables, constraints, indexes, RLS policies, seed data
 ```
 
@@ -89,11 +116,49 @@ Go to `/login` and click **One-Click Demo Recruiter** (opens `/admin`) or **One-
 
 The demo manager is assigned to Senior Frontend Engineer and Product Designer. These credentials only work against the in-memory demo store. Data resets when the server restarts. Do not deploy demo mode anywhere you would not want a public staff login.
 
-Demo staff session cookies use `AUTH_SECRET`, then `JWT_SECRET`, when either is configured. A built-in fallback keeps demo login working without those environment variables; set a strong secret for deployments where demo mode is enabled.
+Demo staff session cookies are signed with `AUTH_SECRET`. Outside production a missing `AUTH_SECRET` becomes a random per-process secret (sessions reset on restart); no secret is ever read from the source code.
 
 ### Demo candidate
 
-Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Set `CANDIDATE_SESSION_SECRET` in production so portal sessions survive restarts; without it a random per-process secret is used. Portal sign-in proves you know the email, like `/status`; add a magic link or one-time code before using it with real candidate data.
+Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Real candidate sign-in is the email-code flow described under [Security](#production-and-security-settings): in local demo mode the 6-digit code is printed to the server console instead of being emailed.
+
+### Production and security settings
+
+Production (`NODE_ENV=production`) fails closed. The server refuses to run, and every request returns a 500 with the reason in the server log, unless one of these is true:
+
+- **Supabase is configured** (all three variables) and `CANDIDATE_SESSION_SECRET` is a random string of at least 32 characters, and a code delivery channel is set (below).
+- **Demo mode is on purpose**: `TALENTDESK_DEMO_MODE=true` with strong `AUTH_SECRET` and `CANDIDATE_SESSION_SECRET` (32+ random characters each). This serves the public in-memory demo and its logins; use it for previews only.
+
+With demo mode off, the One-Click Demo buttons are not rendered, `/api/auth/demo` returns 404, and the built-in demo passwords are rejected by `/api/auth/login`.
+
+Candidate sign-in (`/portal` and `/status`) uses a one-time code:
+
+1. `POST /api/portal/otp` with `{ "email" }` emails a 6-digit code. The response is the same whether or not the email has applied.
+2. `POST /api/portal/session` with `{ "email", "code" }` starts the session. A code is hashed (HMAC) at rest, lives 10 minutes, works once, and locks after 5 wrong tries. Requests are rate limited per IP and per email. The limiter is in-memory per process, so put a shared limiter in front of multi-instance deployments.
+
+Deliver the codes with one of:
+
+| Variable | Purpose |
+| --- | --- |
+| `OTP_WEBHOOK_URL` (+ optional `OTP_WEBHOOK_SECRET`) | `https` endpoint that receives `{ type, to, code, expires_in_minutes, subject, text }` with `Authorization: Bearer <secret>` |
+| `SMTP_FROM` plus `SMTP_URL` (or `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`) | Send the email over SMTP |
+
+### Notifications
+
+`lib/notifications.ts` sends a notification when an application is received, when an interview is scheduled and when the stage changes. Each action produces one event, and every configured channel receives it:
+
+| Variable | Purpose |
+| --- | --- |
+| `NOTIFY_WEBHOOK_URL` (+ optional `NOTIFY_WEBHOOK_SECRET`) | `https` endpoint that receives `{ type, application, from_status?, to_status?, interview?, occurred_at, messages }` with `Authorization: Bearer <secret>`. `type` is `application_received`, `interview_scheduled` or `stage_changed`. `messages` holds the rendered emails, which is empty for internal stage moves the candidate can't see. |
+| `SMTP_FROM` plus `SMTP_URL` or `SMTP_HOST` | The same SMTP settings used for sign-in codes email the candidate (and the interviewer for a booking). Set `NOTIFY_EMAIL=false` to keep SMTP for sign-in codes only. |
+
+With neither configured, each notification is logged as a no-op (event type and application id only). Delivery failures are logged and never fail the request that triggered them. To add a channel, implement `NotificationChannel` and return it from `configuredChannels()`.
+
+Other protections:
+
+- **CSRF.** `proxy.ts` rejects any `POST`, `PATCH`, `PUT` or `DELETE` under `/api/` whose `Origin` (or, if absent, `Referer`) is not this site. Requests with neither header are rejected. Add extra trusted origins, such as a `www` alias, to `TALENTDESK_ALLOWED_ORIGINS` (comma separated).
+- **Object-level access.** Hiring managers only reach candidates on their own open roles (resume, workspace and scorecard); candidates only see and withdraw their own applications. Anything else returns 404.
+- **Resumes** live in a private storage bucket and are streamed through `/api/applications/[id]/resume` after an authorization check. Uploads must start with a real `%PDF-1.x`/`%PDF-2.x` header (or a zip header for `.docx`), filenames are stripped of paths, control and bidi characters, and only PDFs may render inline.
 
 ### Use Supabase
 
@@ -129,9 +194,12 @@ Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the dev server |
-| `npm run build` | Production build and type check |
+| `npm run build` | Production build and type check (downloads the Google Fonts) |
 | `npm start` | Serve the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the Vitest suite (config, candidate sign-in, access control, CSRF and rate limits, ATS workflows, screening insights) |
+
+The suite runs against the in-memory demo store, so it needs no database or network. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build` on every push and pull request.
 
 ## API
 
@@ -143,11 +211,18 @@ Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as
 | `PATCH /api/jobs/:id` | Recruiter | Update a job, including its hiring manager |
 | `DELETE /api/jobs/:id` | Recruiter | Close a job |
 | `POST /api/applications` | Public, rate-limited | Submit an application |
-| `GET /api/applications` | Recruiter | List applicants (`?queue=review\|feedback\|offers` filters to an Action Required queue) |
+| `GET /api/applications` | Recruiter | List applicants (`?q=` searches name, email, skills and notes; `status`, `job_id`, `recommendation`, `queue=review\|feedback\|offers` filter; `sort=created_at\|status\|rating` with `dir=asc\|desc`) |
+| `GET /api/applications/export` | Recruiter | Same filters and sort as the list, returned as a CSV download of every match (up to 5,000 rows) |
+| `GET /api/applications/compare?ids=a,b,c` | Recruiter | Details and scorecards for two or three applicants, in the order requested |
 | `GET /api/applications/queues` | Recruiter | Counts for the Action Required bar |
-| `GET /api/applications/:id` | Recruiter | Candidate detail with scorecards and audit log |
-| `PATCH /api/applications/:id` | Recruiter | Update stage or internal notes |
-| `GET /api/manager` | Hiring manager | Assigned open roles and reviewable candidates |
+| `GET /api/analytics` | Recruiter | Stage conversion, average time in stage and open role progress |
+| `GET /api/applications/:id` | Recruiter | Candidate detail with scorecards and audit log; the job includes its `requirements` |
+| `PATCH /api/applications/:id` | Recruiter | Update stage, internal notes or the `interview` booking (`scheduled_at` with timezone, `format`, `interviewer_email`, optional `meeting_link` and `notes`; only for `interview_scheduled`) |
+| `GET /api/manager` | Hiring manager | Assigned open roles (with their `requirements`) and reviewable candidates |
 | `PUT /api/manager/applications/:id/scorecard` | Hiring manager | Submit or update a scorecard |
 | `POST /api/auth/login` | Public, rate-limited | Sign in (returns the user's role) |
+| `POST /api/auth/demo` | Demo mode only | One-click demo staff login (404 otherwise) |
+| `POST /api/portal/otp` | Public, rate-limited | Email a 6-digit sign-in code to a candidate |
+| `POST /api/portal/session` | Public, rate-limited | Verify the code and start a candidate session |
+| `GET /api/status` | Signed-in candidate | Role titles, stages and dates for your own applications |
 | `POST /api/auth/logout` | Public | Clear the session cookie |

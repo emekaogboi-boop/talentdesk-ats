@@ -16,7 +16,7 @@
 
 begin;
 
--- Helpers -------------------------------------------------------------------
+-- Helpers
 
 create or replace function public.is_admin()
 returns boolean
@@ -38,7 +38,7 @@ begin
 end;
 $$;
 
--- Jobs ----------------------------------------------------------------------
+-- Jobs
 
 create table if not exists public.jobs (
   id               uuid primary key default gen_random_uuid(),
@@ -85,7 +85,7 @@ create trigger jobs_set_updated_at
   before update on public.jobs
   for each row execute function public.set_updated_at();
 
--- Applications --------------------------------------------------------------
+-- Applications
 -- on delete restrict: removing a job must never silently wipe its applicants.
 -- Close a job instead of deleting it.
 
@@ -163,7 +163,7 @@ alter table public.applications add column if not exists scorecard_count integer
 alter table public.applications drop constraint if exists applications_scorecard_count_check;
 alter table public.applications add constraint applications_scorecard_count_check check (scorecard_count >= 0);
 
--- Hiring managers, scorecards and audit log ------------------------------------
+-- Hiring managers, scorecards and audit log
 -- Which hiring manager (by login email) reviews candidates for a job. Kept off the jobs table
 -- because jobs are publicly readable.
 create table if not exists public.job_managers (
@@ -224,6 +224,84 @@ create trigger scorecards_set_updated_at
   before update on public.scorecards
   for each row execute function public.set_updated_at();
 
+-- Interview scheduling
+-- The latest booking lives on the application. interview_notes are shared with the candidate
+-- (portal and notification emails); admin_notes never are. All five columns are null until an
+-- interview is scheduled.
+alter table public.applications add column if not exists interview_at timestamptz;
+alter table public.applications add column if not exists interview_format text;
+alter table public.applications add column if not exists interviewer_email text;
+alter table public.applications add column if not exists interview_link text;
+alter table public.applications add column if not exists interview_notes text;
+
+alter table public.applications drop constraint if exists applications_interview_check;
+alter table public.applications add constraint applications_interview_check check (
+  (interview_format is null or interview_format in ('video', 'phone', 'onsite'))
+  and (interview_at is null) = (interview_format is null)
+  and (interviewer_email is null
+       or (interviewer_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(interviewer_email) <= 254))
+  and (interview_link is null or (interview_link ~* '^https?://' and char_length(interview_link) <= 2048))
+  and char_length(coalesce(interview_notes, '')) <= 1000
+);
+
+alter table public.application_audit drop constraint if exists application_audit_action_check;
+alter table public.application_audit add constraint application_audit_action_check
+  check (action in (
+    'application_submitted', 'stage_changed', 'notes_updated', 'scorecard_submitted',
+    'interview_scheduled', 'candidate_withdrew'
+  ));
+
+-- Pipeline sorting and filtering
+-- scorecard_average is the mean of every criterion across all scorecards (1-5) and
+-- scorecard_recommendation is the most recent scorecard's recommendation. The API keeps both in step
+-- with scorecard_count; the update below fills them in for scorecards saved before these columns existed.
+alter table public.applications add column if not exists scorecard_average numeric(3, 2);
+alter table public.applications add column if not exists scorecard_recommendation text;
+
+alter table public.applications drop constraint if exists applications_scorecard_summary_check;
+alter table public.applications add constraint applications_scorecard_summary_check check (
+  (scorecard_average is null or scorecard_average between 1 and 5)
+  and (scorecard_recommendation is null or scorecard_recommendation in ('strong_hire', 'hire', 'no_hire'))
+);
+
+update public.applications a
+set scorecard_average = s.average,
+    scorecard_recommendation = s.recommendation
+from (
+  select application_id,
+         round(avg((technical + communication + problem_solving) / 3.0), 2) as average,
+         (array_agg(recommendation order by updated_at desc))[1] as recommendation
+  from public.scorecards
+  group by application_id
+) s
+where a.id = s.application_id
+  and a.scorecard_average is null;
+
+-- Sorts the pipeline by stage order rather than alphabetically.
+alter table public.applications add column if not exists status_rank smallint generated always as (
+  case status
+    when 'new' then 0
+    when 'screening' then 1
+    when 'recruiter_review' then 2
+    when 'manager_review' then 3
+    when 'shortlisted' then 4
+    when 'interview_scheduled' then 5
+    when 'interview_completed' then 6
+    when 'offer_pending' then 7
+    when 'offer_sent' then 8
+    when 'hired' then 9
+    when 'rejected' then 10
+    when 'withdrawn' then 11
+    else 12
+  end
+) stored;
+
+create index if not exists applications_status_rank_idx on public.applications (status_rank, created_at desc);
+create index if not exists applications_scorecard_average_idx
+  on public.applications (scorecard_average desc nulls last, created_at desc);
+create index if not exists application_audit_stage_idx
+  on public.application_audit (application_id, created_at) where action = 'stage_changed';
+
 alter table public.job_managers enable row level security;
 alter table public.scorecards enable row level security;
 alter table public.application_audit enable row level security;
@@ -232,7 +310,7 @@ revoke all on public.scorecards from anon, authenticated;
 revoke all on public.application_audit from anon, authenticated;
 -- No policies: only the API (service role key) reads or writes these tables.
 
--- Candidate portal ------------------------------------------------------------
+-- Candidate portal
 -- application_events is the candidate-visible history shown in the portal. Never
 -- write internal notes here: everything in this table can be shown to the candidate.
 create table if not exists public.application_events (
@@ -283,6 +361,27 @@ revoke all on public.application_events from anon, authenticated;
 revoke all on public.candidate_profiles from anon, authenticated;
 -- No policies: only the API (service role key) reads or writes these tables.
 
+-- One-time sign-in codes for the candidate portal and status page. Only an HMAC of the code is
+-- stored. A code expires after 10 minutes, works once, and locks after 5 wrong tries (the API enforces
+-- the attempt count). A new code for the same email replaces the old one.
+create table if not exists public.candidate_login_codes (
+  id           uuid primary key default gen_random_uuid(),
+  email        text not null,
+  code_hash    text not null,
+  attempts     integer not null default 0,
+  expires_at   timestamptz not null,
+  consumed_at  timestamptz,
+  created_at   timestamptz not null default now(),
+
+  constraint candidate_login_codes_email_lowercase check (email = lower(email))
+);
+
+create index if not exists candidate_login_codes_email_idx
+  on public.candidate_login_codes (email, created_at desc);
+
+alter table public.candidate_login_codes enable row level security;
+revoke all on public.candidate_login_codes from anon, authenticated;
+
 -- Resume files (PDF or DOCX) live in a private bucket. No storage policies are created, so only
 -- the service role key (used by the API) can read or write them; admins preview
 -- and download through /api/applications/[id]/resume.
@@ -311,7 +410,7 @@ create trigger applications_set_updated_at
   before update on public.applications
   for each row execute function public.set_updated_at();
 
--- Row-Level Security --------------------------------------------------------
+-- Row-Level Security
 
 alter table public.jobs enable row level security;
 alter table public.applications enable row level security;
@@ -385,7 +484,7 @@ create policy "Admins can delete applications"
   to authenticated
   using ((select public.is_admin()));
 
--- Seed data -----------------------------------------------------------------
+-- Seed data
 
 insert into public.jobs
   (slug, title, department, location, employment_type, work_mode, summary,

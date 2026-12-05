@@ -46,17 +46,17 @@ function Toggle({
   hint: ReactNode;
 }) {
   return (
-    <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+    <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 hover:bg-alt">
       <input
         id={id}
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600"
+        className="mt-0.5 size-4 rounded border-line text-link focus:ring-focus"
       />
       <span>
-        <span className="block text-sm font-medium text-slate-900">{label}</span>
-        <span className="block text-xs text-slate-500">{hint}</span>
+        <span className="block text-sm font-medium text-ink">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
       </span>
     </label>
   );
@@ -142,9 +142,9 @@ export function ProfileForm({
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       {error && Object.keys(fieldErrors).length === 0 && <ErrorAlert message={error} />}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-base font-semibold text-slate-950">Contact details</h2>
-        <p className="mt-1 text-sm text-slate-500">Saved here so you don&apos;t have to retype them for every role.</p>
+      <section className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
+        <h2 className="text-base font-semibold text-ink">Contact details</h2>
+        <p className="mt-1 text-sm text-muted">Saved here so you don&apos;t have to retype them for every role.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {text("full_name", "Full name", { autoComplete: "name" })}
           <Field label="Email" htmlFor="profile-email" hint="This is how we match your applications, so it can't be changed here.">
@@ -157,8 +157,8 @@ export function ProfileForm({
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-base font-semibold text-slate-950">Skills summary</h2>
+      <section className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
+        <h2 className="text-base font-semibold text-ink">Skills summary</h2>
         <div className="mt-4">
           <Field
             label="What should recruiters know about your skills?"
@@ -178,9 +178,9 @@ export function ProfileForm({
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-base font-semibold text-slate-950">Communication &amp; privacy</h2>
-        <p className="mt-1 text-sm text-slate-500">Choose how we contact you and how long your details stay with us.</p>
+      <section className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
+        <h2 className="text-base font-semibold text-ink">Communication &amp; privacy</h2>
+        <p className="mt-1 text-sm text-muted">Choose how we contact you and how long your details stay with us.</p>
         <div className="mt-4 space-y-3">
           <Toggle
             id="pref-email"
@@ -208,7 +208,7 @@ export function ProfileForm({
 
       <div className="flex flex-wrap items-center justify-end gap-3" aria-live="polite">
         {justSaved && (
-          <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-success">
             <Check className="size-4" aria-hidden />
             Saved{profile.updated_at ? ` ${formatDate(profile.updated_at)}` : ""}
           </p>

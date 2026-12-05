@@ -17,9 +17,9 @@ import { useAdminFetch } from "../admin/use-admin-fetch";
 import { Button, ErrorAlert, inputClass } from "../ui";
 
 const RECOMMENDATION_TONES: Record<Recommendation, string> = {
-  strong_hire: "peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800",
-  hire: "peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800",
-  no_hire: "peer-checked:border-red-600 peer-checked:bg-red-50 peer-checked:text-red-800",
+  strong_hire: "peer-checked:border-success/40 peer-checked:bg-success-bg peer-checked:text-success",
+  hire: "peer-checked:border-success/40 peer-checked:bg-success-bg peer-checked:text-success",
+  no_hire: "peer-checked:border-error peer-checked:bg-error-bg peer-checked:text-error",
 };
 
 interface Props {
@@ -84,7 +84,7 @@ export function ScorecardForm({ applicationId, candidateName, existing, onSaved 
 
       {SCORECARD_CRITERIA.map(({ key, label }) => (
         <fieldset key={key}>
-          <legend className="mb-1.5 text-sm font-medium text-slate-800">{label}</legend>
+          <legend className="mb-1.5 text-sm font-medium text-ink">{label}</legend>
           <div className="flex gap-2">
             {[1, 2, 3, 4, 5].map((n) => (
               <label key={n} className="flex-1">
@@ -99,22 +99,22 @@ export function ScorecardForm({ applicationId, candidateName, existing, onSaved 
                   }}
                   className="peer sr-only"
                 />
-                <span className="flex cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 peer-checked:border-indigo-600 peer-checked:bg-indigo-600 peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600">
+                <span className="flex cursor-pointer items-center justify-center rounded-lg border border-line bg-surface py-2 text-sm font-medium text-ink transition-colors hover:bg-alt peer-checked:border-focus peer-checked:bg-cta peer-checked:text-on-cta peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
                   {n}
                 </span>
               </label>
             ))}
           </div>
-          <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+          <div className="mt-1 flex justify-between text-[11px] text-fog">
             <span>1 = well below the bar</span>
             <span>5 = exceptional</span>
           </div>
-          {fieldErrors[key] && <p className="mt-1 text-xs text-red-600">{fieldErrors[key]}</p>}
+          {fieldErrors[key] && <p className="mt-1 text-xs text-error">{fieldErrors[key]}</p>}
         </fieldset>
       ))}
 
       <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-slate-800">Recommendation</legend>
+        <legend className="mb-1.5 text-sm font-medium text-ink">Recommendation</legend>
         <div className="grid grid-cols-3 gap-2">
           {RECOMMENDATIONS.map((value) => (
             <label key={value}>
@@ -130,18 +130,18 @@ export function ScorecardForm({ applicationId, candidateName, existing, onSaved 
                 className="peer sr-only"
               />
               <span
-                className={`flex cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white px-2 py-2.5 text-center text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600 ${RECOMMENDATION_TONES[value]}`}
+                className={`flex cursor-pointer items-center justify-center rounded-lg border border-line bg-surface px-2 py-2.5 text-center text-sm font-semibold text-ink transition-colors hover:bg-alt peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus ${RECOMMENDATION_TONES[value]}`}
               >
                 {RECOMMENDATION_LABELS[value]}
               </span>
             </label>
           ))}
         </div>
-        {fieldErrors.recommendation && <p className="mt-1 text-xs text-red-600">{fieldErrors.recommendation}</p>}
+        {fieldErrors.recommendation && <p className="mt-1 text-xs text-error">{fieldErrors.recommendation}</p>}
       </fieldset>
 
       <div>
-        <label htmlFor={`summary-${applicationId}`} className="mb-1.5 block text-sm font-medium text-slate-800">
+        <label htmlFor={`summary-${applicationId}`} className="mb-1.5 block text-sm font-medium text-ink">
           Summary feedback
         </label>
         <textarea
@@ -157,11 +157,11 @@ export function ScorecardForm({ applicationId, candidateName, existing, onSaved 
           aria-invalid={Boolean(fieldErrors.summary)}
           className={inputClass}
         />
-        {fieldErrors.summary && <p className="mt-1 text-xs text-red-600">{fieldErrors.summary}</p>}
+        {fieldErrors.summary && <p className="mt-1 text-xs text-error">{fieldErrors.summary}</p>}
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <p role="status" className="text-sm text-emerald-700">
+        <p role="status" className="text-sm text-success">
           {saved ? "Saved. Your recruiter can see this now." : ""}
         </p>
         <Button type="submit" loading={saving}>

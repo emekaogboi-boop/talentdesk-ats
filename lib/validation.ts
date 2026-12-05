@@ -1,21 +1,26 @@
 import {
   ACTION_QUEUES,
+  APPLICATION_SORTS,
   APPLICATION_STATUSES,
   EMPLOYMENT_TYPES,
+  INTERVIEW_FORMATS,
   JOB_STATUSES,
+  MAX_COMPARE_CANDIDATES,
   MAX_RESUME_BYTES,
   RECOMMENDATIONS,
   resumeExtension,
+  SORT_DIRECTIONS,
   WORK_MODES,
   type ApplicationListQuery,
+  type CandidateOtpRequestPayload,
   type CandidateSessionPayload,
   type CreateApplicationPayload,
   type CreateJobPayload,
+  type InterviewDetails,
   type Job,
   type JobListQuery,
   type ResumeFile,
   type ScorecardPayload,
-  type StatusLookupPayload,
   type UpdateApplicationPayload,
   type UpdateCandidateProfilePayload,
   type UpdateJobPayload,
@@ -219,7 +224,7 @@ function checkSalaryRange(reader: Reader, min: number | null | undefined, max: n
   }
 }
 
-// Request bodies --------------------------------------------------------------
+// Request bodies
 
 export class BodyError extends Error {
   constructor(
@@ -283,23 +288,31 @@ export function validateCreateApplication(body: Raw): Validation<CreateApplicati
   return finish(r, stripUndefined(payload));
 }
 
-export function validateStatusLookup(body: Raw): Validation<StatusLookupPayload> {
-  const r = new Reader(body);
-  return finish(r, { email: r.email("email") ?? "" });
-}
+// Resume uploads
 
-// Resume uploads ----------------------------------------------------------------
-
-const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+const PDF_HEADER_RE = /^%PDF-[12]\.\d/; // "%PDF-1.7", "%PDF-2.0"
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // DOCX files are zip archives
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+// Bidi overrides and zero-width characters can disguise a file's real extension.
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 function cleanFilename(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "";
-  const cleaned = base.replace(CONTROL_CHARS_RE, "").replace(/["<>:|?*]/g, "_").trim().slice(-120);
+  const base = (name.split(/[\\/]/).pop() ?? "").normalize("NFKC");
+  const cleaned = base
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(INVISIBLE_CHARS_RE, "")
+    .replace(/["<>:|?*;]/g, "_")
+    .replace(/^\.+/, "")
+    .trim()
+    .slice(-120);
   if (/\.pdf$/i.test(cleaned) && cleaned.length > 4) return cleaned;
   if (/\.docx$/i.test(cleaned) && cleaned.length > 5) return cleaned;
   return `resume.${resumeExtension(base)}`;
+}
+
+function hasResumeSignature(bytes: Uint8Array, extension: "pdf" | "docx"): boolean {
+  if (extension === "docx") return ZIP_MAGIC.every((byte, i) => bytes[i] === byte);
+  return PDF_HEADER_RE.test(String.fromCharCode(...bytes.subarray(0, 8)));
 }
 
 export async function validateResumeFile(file: File): Promise<Validation<ResumeFile>> {
@@ -311,8 +324,7 @@ export async function validateResumeFile(file: File): Promise<Validation<ResumeF
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   // The extension and MIME type come from the client, so check the real content too.
-  const magic = resumeExtension(file.name) === "docx" ? ZIP_MAGIC : PDF_MAGIC;
-  if (!magic.every((byte, i) => bytes[i] === byte)) return fail("This doesn't look like a valid PDF or DOCX file");
+  if (!hasResumeSignature(bytes, resumeExtension(file.name))) return fail("This doesn't look like a valid PDF or DOCX file");
   return { ok: true, value: { filename: cleanFilename(file.name), bytes } };
 }
 
@@ -378,15 +390,50 @@ export function validateScorecard(body: Raw): Validation<ScorecardPayload> {
   return finish(r, payload);
 }
 
+const INTERVIEW_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+// Clocks drift, so a booking a few seconds in the past still counts as "now".
+const INTERVIEW_GRACE_MS = 60_000;
+
+// Reads the optional nested interview object. Errors are reported as "interview.<field>".
+function readInterview(raw: unknown, errors: FieldErrors): InterviewDetails | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) {
+    errors.interview = "Must be an object";
+    return undefined;
+  }
+  const r = new Reader(raw);
+  const scheduledAt = r.string("scheduled_at", 40);
+  const format = r.oneOf("format", INTERVIEW_FORMATS);
+  const interviewer = r.email("interviewer_email");
+  const link = r.url("meeting_link");
+  const notes = r.optionalString("notes", 1000);
+
+  let isoTime: string | undefined;
+  if (scheduledAt !== undefined) {
+    const time = INTERVIEW_TIME_RE.test(scheduledAt) ? Date.parse(scheduledAt) : Number.NaN;
+    if (Number.isNaN(time)) r.errors.scheduled_at = "Enter a date and time with a timezone, like 2027-03-04T15:00:00Z";
+    else if (time < Date.now() - INTERVIEW_GRACE_MS) r.errors.scheduled_at = "Must be in the future";
+    else isoTime = new Date(time).toISOString();
+  }
+
+  for (const [key, message] of Object.entries(r.errors)) errors[`interview.${key}`] = message;
+  if (!isoTime || !format || !interviewer || Object.keys(r.errors).length > 0) return undefined;
+  return { scheduled_at: isoTime, format, interviewer_email: interviewer, meeting_link: link ?? null, notes: notes ?? null };
+}
+
 export function validateUpdateApplication(body: Raw): Validation<UpdateApplicationPayload> {
   const r = new Reader(body);
   const payload: UpdateApplicationPayload = {
     status: r.oneOf("status", APPLICATION_STATUSES, false),
     admin_notes: r.optionalString("admin_notes", 5000),
+    interview: readInterview(body.interview, r.errors),
   };
+  if (payload.interview && payload.status !== undefined && payload.status !== "interview_scheduled") {
+    r.errors.interview = "Interview details can only be saved with the Interview scheduled stage";
+  }
   const value = stripUndefined(payload);
   if (Object.keys(value).length === 0 && Object.keys(r.errors).length === 0) {
-    r.errors.status = "Send status or admin_notes";
+    r.errors.status = "Send status, admin_notes or interview";
   }
   return finish(r, value);
 }
@@ -403,6 +450,14 @@ export function validateWithdraw(body: Raw): Validation<{ status: "withdrawn" }>
 
 export function validateCandidateSession(body: Raw): Validation<CandidateSessionPayload> {
   if (body.demo === true) return { ok: true, value: { demo: true } };
+  const r = new Reader(body);
+  const email = r.email("email") ?? "";
+  const rawCode = typeof body.code === "string" ? body.code.replace(/\s+/g, "") : "";
+  if (!/^\d{6}$/.test(rawCode)) r.errors.code ??= "Enter the 6-digit code";
+  return finish(r, { email, code: rawCode });
+}
+
+export function validateCandidateOtpRequest(body: Raw): Validation<CandidateOtpRequestPayload> {
   const r = new Reader(body);
   return finish(r, { email: r.email("email") ?? "" });
 }
@@ -488,7 +543,7 @@ export function validateUpdateJob(body: Raw, current: Job): Validation<UpdateJob
   return finish(r, value);
 }
 
-// Query strings ---------------------------------------------------------------
+// Query strings
 
 export function cleanSearchTerm(raw: string | null): string | undefined {
   if (!raw) return undefined;
@@ -523,6 +578,9 @@ export function validateApplicationListQuery(
     job_id: params.get("job_id") ?? undefined,
     status: params.get("status") ?? undefined,
     queue: params.get("queue") ?? undefined,
+    recommendation: params.get("recommendation") ?? undefined,
+    sort: params.get("sort") ?? undefined,
+    dir: params.get("dir") ?? undefined,
   });
 
   const jobId = r.string("job_id", 36, { required: false });
@@ -543,9 +601,29 @@ export function validateApplicationListQuery(
     job_id: jobId,
     status: r.oneOf("status", APPLICATION_STATUSES, false),
     queue: r.oneOf("queue", ACTION_QUEUES, false),
+    recommendation: r.oneOf("recommendation", RECOMMENDATIONS, false),
+    sort: r.oneOf("sort", APPLICATION_SORTS, false),
+    dir: r.oneOf("dir", SORT_DIRECTIONS, false),
     q: cleanSearchTerm(params.get("q")),
     page: readInt("page", 1, 1, 100_000),
     page_size: readInt("page_size", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
   };
   return finish(r, stripUndefined(query));
+}
+
+// "?ids=a,b,c": two or three distinct application ids.
+export function validateCompareQuery(params: URLSearchParams): Validation<string[]> {
+  const ids = [
+    ...new Set(
+      (params.get("ids") ?? "")
+        .split(",")
+        .map((id) => id.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (ids.length < 2 || ids.length > MAX_COMPARE_CANDIDATES) {
+    return { ok: false, fields: { ids: `Choose 2 to ${MAX_COMPARE_CANDIDATES} applicants to compare` } };
+  }
+  if (!ids.every(isUuid)) return { ok: false, fields: { ids: "Every id must be a valid application id" } };
+  return { ok: true, value: ids };
 }

@@ -1,17 +1,21 @@
 "use client";
 
-import { Download, ExternalLink, EyeOff, FileText, History, MessageSquareText, Save, type LucideIcon } from "lucide-react";
+import { CalendarClock, Download, ExternalLink, EyeOff, FileText, History, MessageSquareText, Save, ScanSearch, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { APPLICATION_STATUS_LABELS, errorMessage, formatDateTime, formatFileSize } from "@/lib/client";
 import {
   APPLICATION_STATUSES,
+  INTERVIEW_FORMAT_LABELS,
   type ApplicationDetail,
   type ApplicationDetailResponse,
   type ApplicationStatus,
   type AuditEntry,
+  type InterviewDetails,
 } from "@/lib/types";
 import { Button, Drawer, ErrorAlert, Spinner, StatusSelect, inputClass } from "../ui";
 import { ScorecardView } from "../scorecard-view";
+import { ScreeningInsightsPanel } from "../screening-insights-panel";
+import { InterviewScheduleModal } from "./interview-form";
 import { useAdminFetch } from "./use-admin-fetch";
 
 const ROLE_LABELS: Record<AuditEntry["actor_role"], string> = {
@@ -33,6 +37,8 @@ function auditText(entry: AuditEntry): string {
       return entry.detail ?? "Internal notes updated";
     case "scorecard_submitted":
       return `Scorecard submitted: ${entry.detail ?? ""}`;
+    case "interview_scheduled":
+      return `Interview scheduled: ${entry.detail ?? ""}`;
     case "candidate_withdrew":
       return "Candidate withdrew the application";
   }
@@ -40,9 +46,9 @@ function auditText(entry: AuditEntry): string {
 
 function Section({ title, icon: Icon, children }: { title: string; icon?: LucideIcon; children: ReactNode }) {
   return (
-    <section className="border-t border-slate-200 pt-5">
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-        {Icon && <Icon className="size-4 text-slate-500" aria-hidden />}
+    <section className="border-t border-line pt-5">
+      <h3 className="mb-3 flex items-center gap-2 font-display text-lg font-medium text-ink">
+        {Icon && <Icon className="size-4 text-muted" aria-hidden />}
         {title}
       </h3>
       {children}
@@ -56,7 +62,7 @@ function LinkPill({ href, label }: { href: string; label: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 transition-colors hover:bg-slate-100"
+      className="inline-flex items-center gap-1 rounded-full bg-alt px-2.5 py-0.5 text-xs font-medium text-ink ring-1 ring-inset ring-line transition-colors hover:bg-alt"
     >
       {label}
       <ExternalLink className="size-3" aria-hidden />
@@ -66,18 +72,21 @@ function LinkPill({ href, label }: { href: string; label: string }) {
 
 interface Props {
   applicationId: string;
+  // Prefills the interviewer when booking the first interview (the role's hiring manager).
+  defaultInterviewer?: string | null;
   onClose: () => void;
   // Called after the stage or notes were saved, so the list and the dashboard counts can refresh.
   onChanged: () => void;
 }
 
-export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
+export function CandidateDrawer({ applicationId, defaultInterviewer, onClose, onChanged }: Props) {
   const adminFetch = useAdminFetch();
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [changingStage, setChangingStage] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -103,7 +112,7 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     };
   }, [load]);
 
-  async function patch(body: { status?: ApplicationStatus; admin_notes?: string }) {
+  async function patch(body: { status?: ApplicationStatus; admin_notes?: string; interview?: InterviewDetails }) {
     setActionError(null);
     await adminFetch(`/api/applications/${applicationId}`, { method: "PATCH", body: JSON.stringify(body) });
     await load();
@@ -111,6 +120,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
   }
 
   async function changeStage(status: ApplicationStatus) {
+    // Booking details come with the stage, so it only changes once the interview form is saved.
+    if (status === "interview_scheduled") {
+      setScheduling(true);
+      return;
+    }
     setChangingStage(true);
     try {
       await patch({ status });
@@ -119,6 +133,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     } finally {
       setChangingStage(false);
     }
+  }
+
+  async function saveInterview(interview: InterviewDetails) {
+    await patch({ status: "interview_scheduled", interview });
+    setScheduling(false);
   }
 
   async function saveNotes() {
@@ -147,7 +166,11 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
     : [];
 
   return (
-    <Drawer title={app?.full_name ?? "Candidate"} subtitle={app ? `${app.job.title} · ${app.job.department}` : undefined} onClose={onClose}>
+    <Drawer
+      title={app?.full_name ?? "Candidate"}
+      subtitle={app ? `${app.job.title} · ${app.job.department}` : undefined}
+      onClose={scheduling ? () => {} : onClose}
+    >
       {loadError && !detail ? (
         <ErrorAlert message={loadError} onRetry={() => void load()} />
       ) : !detail || !app ? (
@@ -157,7 +180,7 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
           {actionError && <ErrorAlert message={actionError} />}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <a href={`mailto:${app.email}`} className="break-all text-sm text-indigo-700 hover:underline">
+            <a href={`mailto:${app.email}`} className="break-all text-sm text-link hover:underline">
               {app.email}
             </a>
             <StatusSelect
@@ -171,27 +194,27 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
 
           <div className="flex flex-wrap gap-1.5">
             {app.resume_path && (
-              <span className="inline-flex items-center overflow-hidden rounded-full bg-indigo-50 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+              <span className="inline-flex items-center overflow-hidden rounded-full bg-info-bg text-xs font-medium text-link ring-1 ring-inset ring-info/25">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5">
                   <FileText className="size-3" aria-hidden />
                   <span className="max-w-[10rem] truncate" title={app.resume_filename ?? "resume.pdf"}>
                     {app.resume_filename ?? "resume.pdf"}
                   </span>
-                  {app.resume_size !== null && <span className="text-indigo-500">({formatFileSize(app.resume_size)})</span>}
+                  {app.resume_size !== null && <span className="text-brass-text">({formatFileSize(app.resume_size)})</span>}
                 </span>
                 <a
                   href={`/api/applications/${app.id}/resume`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Preview resume for ${app.full_name}`}
-                  className="border-l border-indigo-600/20 px-2 py-0.5 hover:bg-indigo-100"
+                  className="border-l border-info/20 px-2 py-0.5 hover:bg-info-bg"
                 >
                   Preview
                 </a>
                 <a
                   href={`/api/applications/${app.id}/resume?download=1`}
                   aria-label={`Download resume for ${app.full_name}`}
-                  className="inline-flex items-center gap-1 border-l border-indigo-600/20 px-2 py-0.5 hover:bg-indigo-100"
+                  className="inline-flex items-center gap-1 border-l border-info/20 px-2 py-0.5 hover:bg-info-bg"
                 >
                   <Download className="size-3" aria-hidden />
                   Download
@@ -207,16 +230,69 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
             <dl className="space-y-2 text-sm">
               {details.map(([label, value]) => (
                 <div key={label}>
-                  <dt className="text-xs text-slate-400">{label}</dt>
-                  <dd className="whitespace-pre-line break-words text-slate-800">{value}</dd>
+                  <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">{label}</dt>
+                  <dd className="whitespace-pre-line break-words text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
           )}
 
+          <Section title="Screening insights" icon={ScanSearch}>
+            <ScreeningInsightsPanel
+              job={app.job}
+              application={{ ...app, has_resume: Boolean(app.resume_path || app.resume_url) }}
+            />
+          </Section>
+
+          {app.interview_at && app.interview_format && (
+            <Section title="Interview" icon={CalendarClock}>
+              <dl className="space-y-2 text-sm">
+                <div>
+                  <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">When</dt>
+                  <dd className="text-ink">{formatDateTime(app.interview_at)}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">Format</dt>
+                  <dd className="text-ink">{INTERVIEW_FORMAT_LABELS[app.interview_format]}</dd>
+                </div>
+                {app.interviewer_email && (
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">Interviewer</dt>
+                    <dd>
+                      <a href={`mailto:${app.interviewer_email}`} className="break-all text-link hover:underline">
+                        {app.interviewer_email}
+                      </a>
+                    </dd>
+                  </div>
+                )}
+                {app.interview_link && (
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">Meeting link</dt>
+                    <dd>
+                      <LinkPill href={app.interview_link} label="Join meeting" />
+                    </dd>
+                  </div>
+                )}
+                {app.interview_notes && (
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase tracking-widest text-fog">Notes shared with the candidate</dt>
+                    <dd className="whitespace-pre-line break-words text-ink">{app.interview_notes}</dd>
+                  </div>
+                )}
+              </dl>
+              {app.status === "interview_scheduled" && (
+                <div className="mt-3 flex justify-end">
+                  <Button variant="secondary" size="sm" onClick={() => setScheduling(true)}>
+                    Reschedule
+                  </Button>
+                </div>
+              )}
+            </Section>
+          )}
+
           <Section title={`Hiring manager scorecards (${detail.scorecards.length})`} icon={MessageSquareText}>
             {detail.scorecards.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 No scorecards yet. They appear here as soon as a hiring manager submits one.
               </p>
             ) : (
@@ -229,7 +305,7 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
           </Section>
 
           <Section title="Internal recruiter notes" icon={EyeOff}>
-            <p className="mb-2 text-xs text-slate-500">
+            <p className="mb-2 text-xs text-muted">
               Only recruiters can see these. They are never shown to candidates in the portal or to hiring managers.
             </p>
             <label htmlFor="recruiter-notes" className="sr-only">
@@ -253,12 +329,12 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
           </Section>
 
           <Section title="Audit & stage history" icon={History}>
-            <ol className="space-y-3 border-l border-slate-200 pl-4">
+            <ol className="space-y-3 border-l border-line pl-4">
               {detail.audit.map((entry) => (
                 <li key={entry.id} className="relative text-sm">
-                  <span className="absolute -left-[1.3rem] top-1.5 size-2 rounded-full bg-indigo-400 ring-2 ring-white" aria-hidden />
-                  <p className="text-slate-900">{auditText(entry)}</p>
-                  <p className="text-xs text-slate-500">
+                  <span className="absolute -left-[1.3rem] top-1.5 size-2 rounded-full bg-cta ring-2 ring-surface" aria-hidden />
+                  <p className="text-ink">{auditText(entry)}</p>
+                  <p className="text-xs text-muted">
                     {entry.actor_name} · {ROLE_LABELS[entry.actor_role]} · {formatDateTime(entry.created_at)}
                   </p>
                 </li>
@@ -266,6 +342,26 @@ export function CandidateDrawer({ applicationId, onClose, onChanged }: Props) {
             </ol>
           </Section>
         </div>
+      )}
+
+      {scheduling && app && (
+        <InterviewScheduleModal
+          candidateName={app.full_name}
+          initial={
+            app.interview_at && app.interview_format && app.status === "interview_scheduled"
+              ? {
+                  scheduled_at: app.interview_at,
+                  format: app.interview_format,
+                  interviewer_email: app.interviewer_email ?? undefined,
+                  meeting_link: app.interview_link,
+                  notes: app.interview_notes,
+                }
+              : null
+          }
+          defaultInterviewer={defaultInterviewer}
+          onSubmit={saveInterview}
+          onClose={() => setScheduling(false)}
+        />
       )}
     </Drawer>
   );

@@ -1,34 +1,275 @@
 @import "tailwindcss";
 
+/* Capitol palette. Raw values stay fixed; the semantic tokens below switch with the theme. */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --midnight-navy: #0b1f3f;
+  --ink-navy: #07142b;
+  --royal-blue: #1f4fb5;
+  --burgundy: #7a1f2b;
+  --oxblood: #5e1620;
+  --antique-brass: #b8913a;
+  --champagne: #e7d3a1;
+  --ivory: #faf7f0;
+  --parchment: #f2ede1;
+  --stone: #e2dac8;
+
+  --canvas: #faf7f0;
+  --surface: #ffffff;
+  --alt: #f2ede1;
+  --raised: #ffffff;
+  --line: #e2dac8;
+  --ink: #101828;
+  --muted: #475467;
+  --fog: #8a8f9c;
+  --link: #1f4fb5;
+  --strong: #0b1f3f;
+  --on-strong: #ffffff;
+  --cta: #7a1f2b;
+  --cta-hover: #5e1620;
+  --on-cta: #ffffff;
+  --brass-text: #8e6b22;
+  --focus: #1f4fb5;
+
+  --success: #1e6b4f;
+  --success-bg: #e6f2ec;
+  --warning: #b45f06;
+  --warning-bg: #fbeedc;
+  --error: #b42318;
+  --error-bg: #fbe9e7;
+  --info: #1f4fb5;
+  --info-bg: #e8eefa;
+
+  --scrim: rgb(7 20 43 / 0.55);
+  --elevation-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --elevation-lift: 0 14px 28px -14px rgb(11 31 63 / 0.3);
+  color-scheme: light;
+}
+
+/* Midnight dark mode: explicit choice. */
+:root[data-theme="dark"] {
+  --canvas: #060e1f;
+  --surface: #0d1a33;
+  --alt: #0a152b;
+  --raised: #13254a;
+  --line: #1f3359;
+  --ink: #f3efe6;
+  --muted: #9aa6bd;
+  --fog: #7f8ca6;
+  --link: #8fb0f0;
+  --strong: #1f4fb5;
+  --on-strong: #ffffff;
+  --cta: #c9a24a;
+  --cta-hover: #d8b45f;
+  --on-cta: #0b1f3f;
+  --brass-text: #c9a24a;
+  --focus: #c9a24a;
+
+  --success: #6fcf9f;
+  --success-bg: #12302a;
+  --warning: #f0b25f;
+  --warning-bg: #35260f;
+  --error: #f28b82;
+  --error-bg: #3a1a1c;
+  --info: #8fb0f0;
+  --info-bg: #14264d;
+
+  --scrim: rgb(2 6 16 / 0.7);
+  --elevation-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --elevation-lift: 0 16px 30px -14px rgb(0 0 0 / 0.65);
+  color-scheme: dark;
+}
+
+/* Midnight dark mode: follow the system unless the user picked light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #060e1f;
+    --surface: #0d1a33;
+    --alt: #0a152b;
+    --raised: #13254a;
+    --line: #1f3359;
+    --ink: #f3efe6;
+    --muted: #9aa6bd;
+    --fog: #7f8ca6;
+    --link: #8fb0f0;
+    --strong: #1f4fb5;
+    --on-strong: #ffffff;
+    --cta: #c9a24a;
+    --cta-hover: #d8b45f;
+    --on-cta: #0b1f3f;
+    --brass-text: #c9a24a;
+    --focus: #c9a24a;
+
+    --success: #6fcf9f;
+    --success-bg: #12302a;
+    --warning: #f0b25f;
+    --warning-bg: #35260f;
+    --error: #f28b82;
+    --error-bg: #3a1a1c;
+    --info: #8fb0f0;
+    --info-bg: #14264d;
+
+    --scrim: rgb(2 6 16 / 0.7);
+    --elevation-card: 0 1px 2px rgb(0 0 0 / 0.35);
+    --elevation-lift: 0 16px 30px -14px rgb(0 0 0 / 0.65);
+    color-scheme: dark;
+  }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-midnight: var(--midnight-navy);
+  --color-ink-navy: var(--ink-navy);
+  --color-royal: var(--royal-blue);
+  --color-burgundy: var(--burgundy);
+  --color-oxblood: var(--oxblood);
+  --color-brass: var(--antique-brass);
+  --color-champagne: var(--champagne);
+  --color-ivory: var(--ivory);
+  --color-parchment: var(--parchment);
+  --color-stone: var(--stone);
 
-.hero-bg {
-  background-color: #0b1020;
-  background-image:
-    radial-gradient(60rem 28rem at 85% -10%, rgb(99 102 241 / 0.55), transparent 60%),
-    radial-gradient(40rem 22rem at 0% 110%, rgb(139 92 246 / 0.35), transparent 60%),
-    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
-  background-size: auto, auto, 40px 40px, 40px 40px;
-}
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-alt: var(--alt);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-fog: var(--fog);
+  --color-link: var(--link);
+  --color-strong: var(--strong);
+  --color-on-strong: var(--on-strong);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-on-cta: var(--on-cta);
+  --color-brass-text: var(--brass-text);
+  --color-focus: var(--focus);
+  --color-scrim: var(--scrim);
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-error: var(--error);
+  --color-error-bg: var(--error-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --shadow-card: var(--elevation-card);
+  --shadow-lift: var(--elevation-lift);
 }
 
 html,
 body {
   overflow-x: hidden;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-optical-sizing: auto;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--champagne);
+  color: var(--ink-navy);
+}
+
+/* Full-bleed Midnight Navy hero. Pinstripe and guilloche texture live in hero.tsx. */
+.hero-bg {
+  background-color: var(--midnight-navy);
+  background-image:
+    radial-gradient(52rem 24rem at 82% -8%, rgb(31 79 181 / 0.42), transparent 62%),
+    radial-gradient(40rem 22rem at 0% 110%, rgb(122 31 43 / 0.28), transparent 60%),
+    linear-gradient(180deg, var(--midnight-navy) 0%, var(--ink-navy) 100%);
+}
+
+/* Brass foil on italic display accents. */
+.brass-foil {
+  font-style: italic;
+  background-image: linear-gradient(100deg, #b8913a 0%, #e7d3a1 38%, #c9a24a 62%, #f0e2b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.06em;
+}
+
+.brass-rule {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--antique-brass) 18%, var(--champagne) 50%, var(--antique-brass) 82%, transparent);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--alt) 25%, var(--line) 37%, var(--alt) 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+  border-radius: 0.375rem;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* Custom navy checkbox */
+.capitol-check {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  flex-shrink: 0;
+  border: 1.5px solid var(--fog);
+  border-radius: 0.25rem;
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.capitol-check::after {
+  content: "";
+  width: 0.55rem;
+  height: 0.3rem;
+  border-left: 2px solid var(--on-strong);
+  border-bottom: 2px solid var(--on-strong);
+  transform: rotate(-45deg) translate(1px, -1px) scale(0);
+  transition: transform 0.12s ease-in-out;
+}
+
+.capitol-check:checked {
+  background: var(--strong);
+  border-color: var(--strong);
+}
+
+.capitol-check:checked::after {
+  transform: rotate(-45deg) translate(1px, -1px) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

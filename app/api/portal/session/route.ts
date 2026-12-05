@@ -1,13 +1,14 @@
 import type { NextRequest } from "next/server";
 import { HttpError, ok, route, validationError } from "@/lib/api";
+import { hashOtp } from "@/lib/candidate-otp";
 import { clearCandidateCookie, setCandidateCookie } from "@/lib/candidate-session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { DEMO_CANDIDATE_EMAIL, getStore } from "@/lib/store";
 import { readJsonObject, validateCandidateSession } from "@/lib/validation";
 
-// Sign in with the email you applied with, or (demo store only) as the sample candidate.
-// Like /api/status, this only proves you know the email. Put a magic link or one-time code
-// in front of it before using it with real candidate data.
+// Step two of candidate sign-in: trade the emailed 6-digit code for a session cookie.
+// A code is single use, lasts 10 minutes and allows 5 tries; request /api/portal/otp for a fresh one.
+// The sample candidate login exists only on the demo store.
 export const POST = route(async (request: NextRequest) => {
   rateLimit(`portal-ip:${clientIp(request)}`, 20, 15 * 60 * 1000);
 
@@ -21,10 +22,12 @@ export const POST = route(async (request: NextRequest) => {
     email = DEMO_CANDIDATE_EMAIL;
   } else {
     email = parsed.value.email;
-    rateLimit(`portal-email:${email}`, 10, 60 * 60 * 1000);
-    if ((await store.listCandidateApplications(email)).length === 0) {
-      throw new HttpError(404, "We couldn't find an application for that email");
+    rateLimit(`portal-email:${email}`, 15, 60 * 60 * 1000);
+    const result = await store.verifyCandidateOtp(email, hashOtp(email, parsed.value.code));
+    if (result === "locked") {
+      throw new HttpError(401, "Too many incorrect attempts. Request a new code.");
     }
+    if (result !== "ok") throw new HttpError(401, "That code is incorrect or has expired");
   }
 
   const response = ok({ data: { email } });

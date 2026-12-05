@@ -22,7 +22,11 @@ async function SessionGate() {
 
 export default function ManagerPage() {
   return (
-    <Suspense fallback={<Spinner label="Checking session" />}>
+    <Suspense fallback={
+        <div className="mx-auto max-w-3xl p-6">
+          <Spinner label="Checking session" />
+        </div>
+      }>
       <SessionGate />
     </Suspense>
   );

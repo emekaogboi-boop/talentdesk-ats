@@ -1,8 +1,11 @@
+import { INTERVIEW_FORMAT_LABELS } from "./types";
 import type {
   ApplicationStatus,
   CandidateApplication,
+  CandidateInterview,
   CandidateStatus,
   CandidateTimelineEvent,
+  InterviewFormat,
 } from "./types";
 
 // The one place that decides what candidates are told about an internal status.
@@ -72,12 +75,39 @@ export function statusEventText(status: ApplicationStatus): { title: string; bod
   return { title, body: bodies[mapped] };
 }
 
+// Text for the timeline entry written when an interview is booked or rescheduled. The time itself is
+// shown on the application card, so it is rendered in the candidate's own timezone.
+export function interviewEventText(format: InterviewFormat): { title: string; body: string } {
+  return {
+    title: "Interview scheduled",
+    body: `Your ${INTERVIEW_FORMAT_LABELS[format].toLowerCase()} interview is booked. The date, time and joining details are in the next steps section above.`,
+  };
+}
+
 interface ApplicationSource {
   id: string;
   status: ApplicationStatus;
   created_at: string;
   updated_at: string;
+  interview_at?: string | null;
+  interview_format?: InterviewFormat | null;
+  interview_link?: string | null;
+  interview_notes?: string | null;
 }
+
+// Only a booked, upcoming interview is shown. The interviewer's email never leaves the server.
+function candidateInterview(app: ApplicationSource): CandidateInterview | null {
+  if (app.status !== "interview_scheduled" || !app.interview_at || !app.interview_format) return null;
+  return {
+    scheduled_at: app.interview_at,
+    format: app.interview_format,
+    meeting_link: app.interview_link ?? null,
+    notes: app.interview_notes ?? null,
+  };
+}
+
+export const INTERVIEW_BOOKED_ACTION =
+  "Your interview is booked. Check the details below and reply to your recruiter if you need a different time.";
 
 // Builds the candidate-facing view from an application row. Only the fields listed here
 // ever leave the server, so internal notes can't leak by accident.
@@ -87,12 +117,14 @@ export function toCandidateApplication(
   timeline: CandidateTimelineEvent[],
 ): CandidateApplication {
   const status = toCandidateStatus(app.status);
+  const interview = candidateInterview(app);
   return {
     id: app.id,
     job_title: job.title,
     department: job.department,
     status,
-    next_action: NEXT_ACTIONS[status],
+    next_action: interview ? INTERVIEW_BOOKED_ACTION : NEXT_ACTIONS[status],
+    interview,
     can_withdraw: WITHDRAWABLE.has(status),
     applied_at: app.created_at,
     updated_at: app.updated_at,

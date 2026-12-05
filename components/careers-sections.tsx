@@ -1,6 +1,5 @@
 import {
   Baby,
-  Briefcase,
   CalendarDays,
   ChevronDown,
   GraduationCap,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Wordmark } from "./site-header";
 
 function Section({
   id,
@@ -35,14 +35,14 @@ function Section({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className={`scroll-mt-16 border-t border-slate-200 ${tone === "white" ? "bg-white" : "bg-slate-50"}`}
+      className={`scroll-mt-16 border-t border-line ${tone === "white" ? "bg-surface" : "bg-canvas"}`}
     >
       <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
-        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{eyebrow}</p>
-        <h2 id={`${id}-title`} className="mt-2 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-brass-text">{eyebrow}</p>
+        <h2 id={`${id}-title`} className="mt-2 font-display text-3xl font-medium tracking-tight text-ink sm:text-4xl">
           {title}
         </h2>
-        {intro && <p className="mt-3 max-w-2xl text-base leading-7 text-slate-600">{intro}</p>}
+        {intro && <p className="mt-3 max-w-2xl text-base leading-7 text-muted">{intro}</p>}
         <div className="mt-8">{children}</div>
       </div>
     </section>
@@ -51,7 +51,7 @@ function Section({
 
 function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <span className="flex size-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-600/10">
+    <span className="flex size-10 items-center justify-center rounded-lg bg-info-bg text-link ring-1 ring-inset ring-info/25">
       <Icon className="size-5" aria-hidden />
     </span>
   );
@@ -74,10 +74,10 @@ export function CultureSection() {
     >
       <ul className="grid gap-4 sm:grid-cols-2">
         {VALUES.map(({ icon, title, text }) => (
-          <li key={title} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <li key={title} className="rounded-xl border border-line bg-surface p-5 shadow-card">
             <IconBadge icon={icon} />
-            <h3 className="mt-4 text-base font-semibold text-slate-950">{title}</h3>
-            <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
+            <p className="mt-1 text-sm leading-6 text-muted">{text}</p>
           </li>
         ))}
       </ul>
@@ -109,18 +109,18 @@ export function TestimonialsSection() {
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {TESTIMONIALS.map(({ quote, name, role }) => (
           <li key={name}>
-            <figure className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-5">
-              <blockquote className="text-sm leading-6 text-slate-700">&ldquo;{quote}&rdquo;</blockquote>
+            <figure className="flex h-full flex-col justify-between rounded-xl border border-line bg-alt p-5">
+              <blockquote className="text-sm leading-6 text-ink">&ldquo;{quote}&rdquo;</blockquote>
               <figcaption className="mt-5 flex items-center gap-3">
                 <span
                   aria-hidden
-                  className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white"
+                  className="flex size-9 items-center justify-center rounded-full bg-strong text-sm font-semibold text-on-strong"
                 >
                   {name[0]}
                 </span>
                 <span className="text-sm">
-                  <span className="block font-medium text-slate-950">{name}</span>
-                  <span className="block text-slate-500">{role}</span>
+                  <span className="block font-medium text-ink">{name}</span>
+                  <span className="block text-muted">{role}</span>
                 </span>
               </figcaption>
             </figure>
@@ -145,11 +145,11 @@ export function BenefitsSection() {
     <Section id="benefits" eyebrow="Perks" title="What you get" intro="The basics, done properly.">
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {BENEFITS.map(({ icon, title, text }) => (
-          <li key={title} className="flex gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <li key={title} className="flex gap-4 rounded-xl border border-line bg-surface p-5 shadow-card">
             <IconBadge icon={icon} />
             <div>
-              <h3 className="text-sm font-semibold text-slate-950">{title}</h3>
-              <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+              <h3 className="text-sm font-semibold text-ink">{title}</h3>
+              <p className="mt-1 text-sm leading-6 text-muted">{text}</p>
             </div>
           </li>
         ))}
@@ -176,12 +176,12 @@ export function ProcessSection() {
     >
       <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {PROCESS.map(({ title, text }, index) => (
-          <li key={title} className="relative rounded-xl border border-slate-200 bg-slate-50 p-5">
-            <span className="flex size-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
+          <li key={title} className="relative rounded-xl border border-line bg-alt p-5">
+            <span className="flex size-8 items-center justify-center rounded-full bg-cta text-sm font-semibold text-on-cta">
               {index + 1}
             </span>
-            <h3 className="mt-4 text-base font-semibold text-slate-950">{title}</h3>
-            <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+            <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
+            <p className="mt-1 text-sm leading-6 text-muted">{text}</p>
           </li>
         ))}
       </ol>
@@ -215,7 +215,7 @@ const FAQS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         Use the{" "}
-        <Link href="/status" className="font-medium text-indigo-700 underline underline-offset-2">
+        <Link href="/status" className="font-medium text-link underline underline-offset-2">
           status page
         </Link>{" "}
         and enter the email you applied with.
@@ -227,17 +227,17 @@ const FAQS: { question: string; answer: ReactNode }[] = [
 export function FaqSection() {
   return (
     <Section id="faq" eyebrow="FAQ" title="Questions people ask">
-      <div className="max-w-3xl divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="max-w-3xl divide-y divide-line rounded-xl border border-line bg-surface shadow-card">
         {FAQS.map(({ question, answer }) => (
           <details key={question} className="group px-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
               {question}
               <ChevronDown
-                className="size-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
                 aria-hidden
               />
             </summary>
-            <p className="pb-4 text-sm leading-6 text-slate-600">{answer}</p>
+            <p className="pb-4 text-sm leading-6 text-muted">{answer}</p>
           </details>
         ))}
       </div>
@@ -280,7 +280,7 @@ function SocialLinks() {
             rel="noopener noreferrer"
             aria-label={label}
             title={label}
-            className="flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 motion-reduce:transition-none"
+            className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:border-line hover:bg-info-bg hover:text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
           >
             <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden focusable="false">
               <path d={path} />
@@ -317,27 +317,24 @@ export function SiteFooter() {
   ];
 
   return (
-    <footer className="border-t border-slate-200 bg-white">
+    <footer className="border-t border-line bg-surface">
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_repeat(3,1fr)]">
         <div>
-          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-950">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-              <Briefcase className="size-4" aria-hidden />
-            </span>
-            TalentDesk
+          <Link href="/" aria-label="TalentDesk home" className="text-ink">
+            <Wordmark />
           </Link>
-          <p className="mt-3 max-w-xs text-sm leading-6 text-slate-500">
+          <p className="mt-3 max-w-xs text-sm leading-6 text-muted">
             A small, remote-friendly team making hiring less painful.
           </p>
           <SocialLinks />
         </div>
         {columns.map(({ title, links }) => (
           <nav key={title} aria-label={title}>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-950">{title}</h2>
+            <h2 className="font-mono text-[11px] font-medium uppercase tracking-widest text-ink">{title}</h2>
             <ul className="mt-3 space-y-2">
               {links.map(({ href, label }) => (
                 <li key={label}>
-                  <Link href={href} className="text-sm text-slate-600 hover:text-indigo-700">
+                  <Link href={href} className="text-sm text-muted hover:text-link">
                     {label}
                   </Link>
                 </li>
@@ -346,8 +343,8 @@ export function SiteFooter() {
           </nav>
         ))}
       </div>
-      <div className="border-t border-slate-200">
-        <p className="mx-auto w-full max-w-6xl px-4 py-5 text-xs text-slate-500 sm:px-6">
+      <div className="border-t border-line">
+        <p className="mx-auto w-full max-w-6xl px-4 py-5 text-xs text-muted sm:px-6">
           &copy; TalentDesk. All rights reserved.
         </p>
       </div>
