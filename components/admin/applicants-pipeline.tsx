@@ -84,7 +84,7 @@ function SortHeader({
       <button
         type="button"
         onClick={() => onSort(column)}
-        className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${active ? "text-slate-900" : ""}`}
+        className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink ${active ? "text-ink" : ""}`}
       >
         {label}
         <Icon className="size-3.5" aria-hidden />
@@ -255,14 +255,14 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
   return (
     <section aria-labelledby="applicants-heading">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 id="applicants-heading" className="text-lg font-semibold text-slate-900">
+        <h2 id="applicants-heading" className="text-lg font-semibold text-ink">
           Applicants
         </h2>
         {queue && (
           <button
             type="button"
             onClick={() => onQueueChange(null)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100"
+            className="inline-flex items-center gap-1.5 rounded-full bg-info-bg px-3 py-1 text-xs font-medium text-link ring-1 ring-inset ring-info/25 hover:bg-info-bg"
           >
             {ACTION_QUEUE_LABELS[queue]}
             <X className="size-3.5" aria-label="Clear filter" />
@@ -282,7 +282,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_11rem_9rem_11rem]">
         <div className="relative sm:col-span-2 lg:col-span-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" aria-hidden />
+          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-fog" aria-hidden />
           <input
             type="search"
             value={search}
@@ -358,8 +358,8 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
       </div>
 
       {selected.size > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2">
-          <span className="text-sm text-slate-700">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-info-bg/60 px-3 py-2">
+          <span className="text-sm text-ink">
             {selected.size} of {MAX_COMPARE_CANDIDATES} selected:
           </span>
           {[...selected.values()].map((row) => (
@@ -367,7 +367,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
               key={row.id}
               type="button"
               onClick={() => toggleSelected(row)}
-              className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-ink ring-1 ring-inset ring-line hover:bg-alt"
             >
               {row.full_name}
               <X className="size-3" aria-label={`Remove ${row.full_name} from comparison`} />
@@ -402,10 +402,10 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
           hint={filtering ? "Try clearing a filter." : "New applications will show up here as they arrive."}
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="border-b border-line bg-alt text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="w-10 py-3 pl-4">
                     <span className="sr-only">Select to compare</span>
@@ -431,11 +431,11 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
                   <SortHeader label="Stage" column="status" sort={sort} dir={dir} onSort={toggleSort} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-line">
                 {rows.map((row) => {
                   const isSelected = selected.has(row.id);
                   return (
-                    <tr key={row.id} className={isSelected ? "bg-indigo-50/40" : undefined}>
+                    <tr key={row.id} className={isSelected ? "bg-info-bg/40" : undefined}>
                       <td className="py-3 pl-4 align-top">
                         <input
                           type="checkbox"
@@ -443,55 +443,55 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
                           disabled={!isSelected && atSelectionLimit}
                           onChange={() => toggleSelected(row)}
                           aria-label={`Select ${row.full_name} for comparison`}
-                          className="mt-1 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/30 disabled:opacity-40"
+                          className="mt-1 size-4 rounded border-line text-link focus:ring-focus/30 disabled:opacity-40"
                         />
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <div className="font-medium text-slate-950">{row.full_name}</div>
+                        <div className="font-medium text-ink">{row.full_name}</div>
                         <a
                           href={`mailto:${row.email}`}
-                          className="mt-0.5 block break-all text-slate-500 hover:text-indigo-700"
+                          className="mt-0.5 block break-all text-muted hover:text-link"
                         >
                           {row.email}
                         </a>
-                        <div className="mt-1 text-xs text-slate-500 md:hidden">{row.job.title}</div>
+                        <div className="mt-1 text-xs text-muted md:hidden">{row.job.title}</div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setOpenRow(row)}
                             aria-label={`Open candidate details for ${row.full_name}`}
-                            className="rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20 hover:bg-indigo-100"
+                            className="rounded-md bg-info-bg px-2.5 py-1 text-xs font-medium text-link ring-1 ring-inset ring-info/25 hover:bg-info-bg"
                           >
                             View details
                           </button>
                           {row.scorecard_count > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                            <span className="inline-flex items-center gap-1 rounded-sm bg-success-bg px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-success ring-1 ring-inset ring-success/25">
                               <ClipboardCheck className="size-3" aria-hidden />
                               {row.scorecard_count} {row.scorecard_count === 1 ? "scorecard" : "scorecards"}
                             </span>
                           )}
                           {row.admin_notes && (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                            <span className="rounded-full bg-alt px-2 py-0.5 text-xs font-medium text-muted">
                               Notes
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="hidden px-4 py-3 align-top md:table-cell">
-                        <div className="text-slate-900">{row.job.title}</div>
-                        <div className="text-xs text-slate-500">{row.job.department}</div>
+                        <div className="text-ink">{row.job.title}</div>
+                        <div className="text-xs text-muted">{row.job.department}</div>
                       </td>
-                      <td className="hidden whitespace-nowrap px-4 py-3 align-top text-slate-500 lg:table-cell">
+                      <td className="hidden whitespace-nowrap px-4 py-3 align-top text-muted lg:table-cell">
                         {formatDate(row.created_at)}
                       </td>
                       <td className="hidden px-4 py-3 align-top md:table-cell">
                         {row.scorecard_average === null ? (
-                          <span className="text-slate-400">–</span>
+                          <span className="text-fog">–</span>
                         ) : (
                           <div className="space-y-1">
-                            <div className="font-semibold tabular-nums text-slate-900">
+                            <div className="font-semibold tabular-nums text-ink">
                               {row.scorecard_average.toFixed(1)}
-                              <span className="text-xs font-normal text-slate-500"> / 5</span>
+                              <span className="text-xs font-normal text-muted"> / 5</span>
                             </div>
                             {row.scorecard_recommendation && <RecommendationBadge value={row.scorecard_recommendation} />}
                           </div>
@@ -513,7 +513,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
             </table>
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-sm text-slate-500">
+          <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm text-muted">
             <span>
               {total} {total === 1 ? "applicant" : "applicants"}
             </span>
@@ -523,7 +523,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
                 onClick={() => setPage((p) => p - 1)}
                 disabled={page <= 1}
                 aria-label="Previous page"
-                className="rounded-md border border-slate-200 p-1.5 hover:bg-slate-50 disabled:opacity-40"
+                className="rounded-md border border-line p-1.5 hover:bg-alt disabled:opacity-40"
               >
                 <ChevronLeft className="size-4" aria-hidden />
               </button>
@@ -535,7 +535,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
                 onClick={() => setPage((p) => p + 1)}
                 disabled={page >= totalPages}
                 aria-label="Next page"
-                className="rounded-md border border-slate-200 p-1.5 hover:bg-slate-50 disabled:opacity-40"
+                className="rounded-md border border-line p-1.5 hover:bg-alt disabled:opacity-40"
               >
                 <ChevronRight className="size-4" aria-hidden />
               </button>

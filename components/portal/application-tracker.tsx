@@ -47,23 +47,23 @@ function formatDateTimeWithZone(iso: string): string {
 
 function InterviewCard({ interview }: { interview: CandidateInterview }) {
   return (
-    <dl className="mt-3 space-y-2 border-t border-indigo-600/10 pt-3 text-sm">
+    <dl className="mt-3 space-y-2 border-t border-info/10 pt-3 text-sm">
       <div className="flex items-start gap-2">
-        <CalendarClock className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+        <CalendarClock className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
         <div>
           <dt className="sr-only">Interview time</dt>
-          <dd className="font-medium text-slate-900">
+          <dd className="font-medium text-ink">
             <time dateTime={interview.scheduled_at} suppressHydrationWarning>
               {formatDateTimeWithZone(interview.scheduled_at)}
             </time>
           </dd>
           <dt className="sr-only">Interview format</dt>
-          <dd className="text-slate-600">{INTERVIEW_FORMAT_LABELS[interview.format]}</dd>
+          <dd className="text-muted">{INTERVIEW_FORMAT_LABELS[interview.format]}</dd>
         </div>
       </div>
       {interview.meeting_link && (
         <div className="flex items-start gap-2">
-          <Video className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+          <Video className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
           <div>
             <dt className="sr-only">Meeting link</dt>
             <dd>
@@ -71,7 +71,7 @@ function InterviewCard({ interview }: { interview: CandidateInterview }) {
                 href={interview.meeting_link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="break-all text-indigo-700 underline-offset-2 hover:underline"
+                className="break-all text-link underline-offset-2 hover:underline"
               >
                 Join the meeting
               </a>
@@ -81,10 +81,10 @@ function InterviewCard({ interview }: { interview: CandidateInterview }) {
       )}
       {interview.notes && (
         <div className="flex items-start gap-2">
-          <StickyNote className="mt-0.5 size-4 shrink-0 text-indigo-600" aria-hidden />
+          <StickyNote className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
           <div>
             <dt className="sr-only">Notes from the team</dt>
-            <dd className="whitespace-pre-line break-words text-slate-700">{interview.notes}</dd>
+            <dd className="whitespace-pre-line break-words text-ink">{interview.notes}</dd>
           </div>
         </div>
       )}
@@ -105,15 +105,15 @@ function Progress({ status }: { status: CandidateApplication["status"] }) {
             <span
               className={`flex size-6 items-center justify-center rounded-full text-[11px] font-semibold ring-1 ring-inset ${
                 done
-                  ? "bg-indigo-600 text-white ring-indigo-600"
+                  ? "bg-cta text-on-cta ring-focus"
                   : active
-                    ? "bg-white text-indigo-700 ring-2 ring-indigo-600"
-                    : "bg-white text-slate-400 ring-slate-300"
+                    ? "bg-surface text-link ring-2 ring-focus"
+                    : "bg-surface text-fog ring-line"
               }`}
             >
               {done ? <Check className="size-3" aria-hidden /> : index + 1}
             </span>
-            <span className={`text-[11px] font-medium ${active ? "text-indigo-700" : index < current ? "text-slate-700" : "text-slate-400"}`}>
+            <span className={`text-[11px] font-medium ${active ? "text-link" : index < current ? "text-ink" : "text-fog"}`}>
               {CANDIDATE_STATUS_LABELS[step].replace("Application received", "Received")}
             </span>
           </li>
@@ -125,17 +125,17 @@ function Progress({ status }: { status: CandidateApplication["status"] }) {
 
 function Timeline({ events }: { events: CandidateTimelineEvent[] }) {
   return (
-    <ol className="relative space-y-4 border-l border-slate-200 pl-6">
+    <ol className="relative space-y-4 border-l border-line pl-6">
       {events.map((event) => {
         const Icon = EVENT_ICONS[event.kind];
         return (
           <li key={event.id} className="relative">
-            <span className="absolute -left-[37px] flex size-6 items-center justify-center rounded-full bg-white text-indigo-600 ring-1 ring-slate-200">
+            <span className="absolute -left-[37px] flex size-6 items-center justify-center rounded-full bg-surface text-link ring-1 ring-line">
               <Icon className="size-3.5" aria-hidden />
             </span>
-            <p className="text-sm font-medium text-slate-900">{event.title}</p>
-            {event.body && <p className="mt-0.5 text-sm text-slate-600">{event.body}</p>}
-            <time dateTime={event.created_at} className="mt-0.5 block text-xs text-slate-400">
+            <p className="text-sm font-medium text-ink">{event.title}</p>
+            {event.body && <p className="mt-0.5 text-sm text-muted">{event.body}</p>}
+            <time dateTime={event.created_at} className="mt-0.5 block text-xs text-fog">
               {formatDateTime(event.created_at)}
             </time>
           </li>
@@ -153,11 +153,11 @@ function ApplicationCard({
   onWithdraw: (application: CandidateApplication) => void;
 }) {
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+    <li className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-slate-950">{application.job_title}</h3>
-          <p className="text-xs text-slate-500">
+          <h3 className="text-base font-semibold text-ink">{application.job_title}</h3>
+          <p className="text-xs text-muted">
             {application.department} · Applied {formatDate(application.applied_at)} · Last updated{" "}
             {formatDate(application.updated_at)}
           </p>
@@ -169,17 +169,17 @@ function ApplicationCard({
         <Progress status={application.status} />
       </div>
 
-      <div className="mt-5 rounded-lg bg-indigo-50/60 px-4 py-3 ring-1 ring-inset ring-indigo-600/10">
-        <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">What happens next</p>
-        <p className="mt-1 text-sm text-slate-700">{application.next_action}</p>
+      <div className="mt-5 rounded-lg bg-info-bg/60 px-4 py-3 ring-1 ring-inset ring-info/25">
+        <p className="text-xs font-semibold uppercase tracking-wide text-link">What happens next</p>
+        <p className="mt-1 text-sm text-ink">{application.next_action}</p>
         {application.interview && <InterviewCard interview={application.interview} />}
       </div>
 
-      <h4 className="mb-3 mt-6 text-sm font-semibold text-slate-900">Communication history</h4>
+      <h4 className="mb-3 mt-6 text-sm font-semibold text-ink">Communication history</h4>
       <Timeline events={application.timeline} />
 
       {application.can_withdraw && (
-        <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+        <div className="mt-6 flex justify-end border-t border-line pt-4">
           <Button variant="danger" size="sm" onClick={() => onWithdraw(application)}>
             Withdraw application
           </Button>
@@ -249,9 +249,9 @@ export function ApplicationTracker({
       {confirming && (
         <Modal title="Withdraw application?" onClose={close}>
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted">
               You&apos;re about to withdraw your application for{" "}
-              <span className="font-medium text-slate-900">{confirming.job_title}</span>. The hiring team will stop
+              <span className="font-medium text-ink">{confirming.job_title}</span>. The hiring team will stop
               reviewing it. This can&apos;t be undone from the portal.
             </p>
             {error && <ErrorAlert message={error} />}
@@ -262,7 +262,7 @@ export function ApplicationTracker({
               <Button
                 onClick={() => void withdraw()}
                 loading={withdrawing}
-                className="border-red-700 bg-red-600 hover:bg-red-700"
+                variant="danger"
               >
                 Yes, withdraw
               </Button>

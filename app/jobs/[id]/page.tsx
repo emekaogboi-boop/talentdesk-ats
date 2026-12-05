@@ -10,7 +10,7 @@ async function JobContent({ params }: { params: PageProps<"/jobs/[id]">["params"
 
 export default function JobPage({ params }: PageProps<"/jobs/[id]">) {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-canvas">
       <SiteHeader />
       <main className="flex-1">
         <Suspense fallback={<Spinner label="Loading role" />}>

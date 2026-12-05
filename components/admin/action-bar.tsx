@@ -7,21 +7,21 @@ import { ACTION_QUEUES, type ActionCounts, type ActionQueue } from "@/lib/types"
 const QUEUE_STYLES: Record<ActionQueue, { icon: LucideIcon; idle: string; active: string; count: string }> = {
   review: {
     icon: FileInput,
-    idle: "border-sky-200 bg-sky-50/60 hover:bg-sky-50",
-    active: "border-sky-500 bg-sky-50 ring-2 ring-sky-500/30",
-    count: "text-sky-700",
+    idle: "border-line bg-info-bg/60 hover:bg-info-bg",
+    active: "border-focus bg-info-bg ring-2 ring-focus/30",
+    count: "text-info",
   },
   feedback: {
     icon: MessageSquareQuote,
-    idle: "border-amber-200 bg-amber-50/60 hover:bg-amber-50",
-    active: "border-amber-500 bg-amber-50 ring-2 ring-amber-500/30",
-    count: "text-amber-700",
+    idle: "border-warning/40 bg-warning-bg/60 hover:bg-warning-bg",
+    active: "border-warning/40 bg-warning-bg ring-2 ring-warning/25",
+    count: "text-warning",
   },
   offers: {
     icon: HandCoins,
-    idle: "border-violet-200 bg-violet-50/60 hover:bg-violet-50",
-    active: "border-violet-500 bg-violet-50 ring-2 ring-violet-500/30",
-    count: "text-violet-700",
+    idle: "border-line bg-info-bg/60 hover:bg-info-bg",
+    active: "border-focus bg-info-bg ring-2 ring-focus/30",
+    count: "text-link",
   },
 };
 
@@ -35,8 +35,8 @@ interface Props {
 export function ActionRequiredBar({ counts, active, onSelect }: Props) {
   return (
     <section aria-labelledby="action-required-heading" className="mt-5">
-      <h2 id="action-required-heading" className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <BellRing className="size-4 text-rose-500" aria-hidden />
+      <h2 id="action-required-heading" className="mb-2 flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-widest text-ink">
+        <BellRing className="size-4 text-error" aria-hidden />
         Action Required
       </h2>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -50,16 +50,16 @@ export function ActionRequiredBar({ counts, active, onSelect }: Props) {
               type="button"
               aria-pressed={selected}
               onClick={() => onSelect(selected ? null : queue)}
-              className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+              className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                 selected ? activeStyle : idle
               }`}
             >
-              <span className={`text-3xl font-semibold tabular-nums ${count}`}>{value ?? "–"}</span>
+              <span className={`font-mono text-3xl font-medium tabular-nums ${count}`}>{value ?? "–"}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-slate-900">{ACTION_QUEUE_LABELS[queue]}</span>
-                <span className="block text-xs text-slate-500">{selected ? "Showing now · click to clear" : "Click to filter"}</span>
+                <span className="block text-sm font-medium text-ink">{ACTION_QUEUE_LABELS[queue]}</span>
+                <span className="block text-xs text-muted">{selected ? "Showing now · click to clear" : "Click to filter"}</span>
               </span>
-              <Icon className="size-5 shrink-0 text-slate-400" aria-hidden />
+              <Icon className="size-5 shrink-0 text-fog" aria-hidden />
             </button>
           );
         })}

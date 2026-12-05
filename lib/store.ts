@@ -302,7 +302,7 @@ function staffFromAuthUser(user: { email?: string; app_metadata?: Record<string,
   return { email, role, name: typeof fullName === "string" && fullName ? fullName : email.split("@")[0] };
 }
 
-// Demo store ------------------------------------------------------------------
+// Demo store
 
 const SESSION_SECONDS = 60 * 60 * 8;
 
@@ -799,8 +799,8 @@ function matches(haystack: string, needle: string): boolean {
 
 function createDemoStore(): Store {
   const withJob = (app: Application): ApplicationWithJob => {
-    const { id, slug, title, department } = demoState().jobs.find((j) => j.id === app.job_id) as Job;
-    return { ...app, job: { id, slug, title, department } };
+    const { id, slug, title, department, requirements } = demoState().jobs.find((j) => j.id === app.job_id) as Job;
+    return { ...app, job: { id, slug, title, department, requirements: [...requirements] } };
   };
 
   const withManager = (job: Job): StaffJob => ({
@@ -1135,8 +1135,8 @@ function createDemoStore(): Store {
         );
       return {
         manager: { email: manager.email, name: manager.name },
-        roles: jobs.map(({ id, title, department, location, work_mode, summary }) => ({
-          job: { id, title, department, location, work_mode, summary },
+        roles: jobs.map(({ id, title, department, location, work_mode, summary, requirements }) => ({
+          job: { id, title, department, location, work_mode, summary, requirements: [...requirements] },
           candidate_count: candidates.filter((c) => c.job_id === id).length,
         })),
         candidates,
@@ -1253,9 +1253,9 @@ function createDemoStore(): Store {
   };
 }
 
-// Supabase store --------------------------------------------------------------
+// Supabase store
 
-const APPLICATION_SELECT = "*, job:jobs!inner(id, slug, title, department)";
+const APPLICATION_SELECT = "*, job:jobs!inner(id, slug, title, department, requirements)";
 const RESUME_BUCKET = "resumes";
 
 interface PgError {
@@ -1717,7 +1717,7 @@ function createSupabaseStore(): Store {
 
       const { data: jobRows, error: jobError } = await db
         .from("jobs")
-        .select("id, title, department, location, work_mode, summary")
+        .select("id, title, department, location, work_mode, summary, requirements")
         .in("id", jobIds)
         .eq("status", "open")
         .order("title");
@@ -1922,7 +1922,7 @@ function createSupabaseStore(): Store {
   };
 }
 
-// Entry point -----------------------------------------------------------------
+// Entry point
 
 let cached: Store | undefined;
 

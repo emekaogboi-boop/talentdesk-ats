@@ -119,15 +119,15 @@ function RadioGroup({
 }) {
   return (
     <fieldset aria-describedby={error ? `${name}-error` : undefined}>
-      <legend className="mb-2 text-sm font-medium text-slate-700">{legend}</legend>
+      <legend className="mb-2 text-sm font-medium text-ink">{legend}</legend>
       <div className="grid gap-2">
         {options.map((option) => (
           <label
             key={option}
-            className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-600/30 ${
+            className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus/30 ${
               value === option
-                ? "border-indigo-600 bg-indigo-50 text-indigo-950"
-                : "border-slate-300 bg-white text-slate-800 hover:border-slate-400"
+                ? "border-focus bg-info-bg text-link"
+                : "border-line bg-surface text-ink hover:border-fog"
             }`}
           >
             <input
@@ -136,14 +136,14 @@ function RadioGroup({
               value={option}
               checked={value === option}
               onChange={() => onChange(option)}
-              className="size-4 accent-indigo-600"
+              className="size-4 accent-strong"
             />
             {option}
           </label>
         ))}
       </div>
       {error && (
-        <p id={`${name}-error`} role="alert" className="mt-1 text-xs text-red-600">
+        <p id={`${name}-error`} role="alert" className="mt-1 text-xs text-error">
           {error}
         </p>
       )}
@@ -163,13 +163,13 @@ function ReviewSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+    <section className="rounded-lg border border-line bg-alt/60 p-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{title}</h4>
+        <h4 className="font-mono text-[11px] font-medium uppercase tracking-widest text-brass-text">{title}</h4>
         <button
           type="button"
           onClick={() => onEdit(step)}
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200/60 hover:text-indigo-700"
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted hover:bg-line/60 hover:text-link"
         >
           <Pencil className="size-3" aria-hidden />
           Edit<span className="sr-only"> {title}</span>
@@ -183,8 +183,8 @@ function ReviewSection({
 function ReviewRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5 whitespace-pre-line break-words text-slate-900">{children || "—"}</dd>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 whitespace-pre-line break-words text-ink">{children || "—"}</dd>
     </div>
   );
 }
@@ -193,10 +193,10 @@ function Progress({ step }: { step: number }) {
   return (
     <div className="mb-6">
       <div className="flex items-baseline justify-between text-sm">
-        <p className="font-medium text-slate-900">
+        <p className="font-medium text-ink">
           Step {step + 1} of {STEPS.length}
         </p>
-        <p className="text-slate-500 sm:hidden">{STEPS[step]}</p>
+        <p className="text-muted sm:hidden">{STEPS[step]}</p>
       </div>
       <div
         role="progressbar"
@@ -205,10 +205,10 @@ function Progress({ step }: { step: number }) {
         aria-valuemax={STEPS.length}
         aria-valuenow={step + 1}
         aria-valuetext={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}
-        className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
+        className="mt-2 h-2 overflow-hidden rounded-full bg-line"
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-[width] duration-300 motion-reduce:transition-none"
+          className="h-full rounded-full bg-strong transition-[width] duration-300 motion-reduce:transition-none"
           style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
         />
       </div>
@@ -218,16 +218,16 @@ function Progress({ step }: { step: number }) {
             key={label}
             aria-current={index === step ? "step" : undefined}
             className={`flex items-center gap-2 text-xs font-medium ${
-              index <= step ? "text-indigo-700" : "text-slate-400"
+              index <= step ? "text-link" : "text-fog"
             }`}
           >
             <span
               className={`flex size-5 items-center justify-center rounded-full text-[11px] ${
                 index < step
-                  ? "bg-indigo-600 text-white"
+                  ? "bg-cta text-on-cta"
                   : index === step
-                    ? "border-2 border-indigo-600 text-indigo-700"
-                    : "border border-slate-300"
+                    ? "border-2 border-focus text-link"
+                    : "border border-line"
               }`}
             >
               {index < step ? <Check className="size-3" aria-hidden /> : index + 1}
@@ -394,10 +394,10 @@ export function ApplicationStepper({ job }: { job: Job }) {
 
   if (submitted) {
     return (
-      <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center">
-        <CheckCircle2 className="mx-auto size-8 text-emerald-600" aria-hidden />
-        <h3 className="mt-3 text-base font-semibold text-slate-900">Application sent</h3>
-        <p className="mt-1 text-sm text-slate-600">
+      <div role="status" className="rounded-xl border border-success/40 bg-success-bg p-6 text-center">
+        <CheckCircle2 className="mx-auto size-8 text-success" aria-hidden />
+        <h3 className="mt-3 text-base font-semibold text-ink">Application sent</h3>
+        <p className="mt-1 text-sm text-muted">
           Thanks for applying to {job.title}. You can follow your progress any time with your email address.
         </p>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
@@ -438,7 +438,7 @@ export function ApplicationStepper({ job }: { job: Job }) {
       <Progress step={step} />
 
       {restored && (
-        <p className="mb-4 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
+        <p className="mb-4 rounded-lg border border-line bg-info-bg px-3 py-2 text-xs text-link">
           We restored your saved draft.{" "}
           <button type="button" onClick={startOver} className="font-medium underline underline-offset-2">
             Start over
@@ -446,7 +446,7 @@ export function ApplicationStepper({ job }: { job: Job }) {
         </p>
       )}
 
-      <h3 ref={headingRef} tabIndex={-1} className="mb-4 text-lg font-semibold tracking-tight text-slate-950 focus:outline-none">
+      <h3 ref={headingRef} tabIndex={-1} className="mb-4 text-lg font-semibold tracking-tight text-ink focus:outline-none">
         {["Tell us about you", "Your resume", "A few quick questions", "Check and send"][step]}
       </h3>
 
@@ -478,7 +478,7 @@ export function ApplicationStepper({ job }: { job: Job }) {
         <div className="space-y-4">
           <ResumeDropzone file={resume} onChange={changeResume} error={fieldErrors.resume} />
           {!resume && lostResumeName && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               Your draft had <span className="font-medium">{lostResumeName}</span>. Browsers can&apos;t keep files between
               visits, so please attach it again.
             </p>
@@ -606,10 +606,10 @@ export function ApplicationStepper({ job }: { job: Job }) {
         )}
       </div>
 
-      <p className="mt-4 text-center text-xs text-slate-500" aria-live="polite">
+      <p className="mt-4 text-center text-xs text-muted" aria-live="polite">
         {saved ? "Draft saved on this device. " : ""}
         Already applied?{" "}
-        <Link href="/status" className="font-medium text-indigo-700 hover:underline">
+        <Link href="/status" className="font-medium text-link hover:underline">
           Check your status
         </Link>
       </p>

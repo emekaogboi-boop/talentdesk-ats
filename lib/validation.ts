@@ -224,7 +224,7 @@ function checkSalaryRange(reader: Reader, min: number | null | undefined, max: n
   }
 }
 
-// Request bodies --------------------------------------------------------------
+// Request bodies
 
 export class BodyError extends Error {
   constructor(
@@ -288,7 +288,7 @@ export function validateCreateApplication(body: Raw): Validation<CreateApplicati
   return finish(r, stripUndefined(payload));
 }
 
-// Resume uploads ----------------------------------------------------------------
+// Resume uploads
 
 const PDF_HEADER_RE = /^%PDF-[12]\.\d/; // "%PDF-1.7", "%PDF-2.0"
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]; // DOCX files are zip archives
@@ -543,7 +543,7 @@ export function validateUpdateJob(body: Raw, current: Job): Validation<UpdateJob
   return finish(r, value);
 }
 
-// Query strings ---------------------------------------------------------------
+// Query strings
 
 export function cleanSearchTerm(raw: string | null): string | undefined {
   if (!raw) return undefined;

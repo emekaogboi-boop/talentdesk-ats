@@ -16,7 +16,7 @@
 
 begin;
 
--- Helpers -------------------------------------------------------------------
+-- Helpers
 
 create or replace function public.is_admin()
 returns boolean
@@ -38,7 +38,7 @@ begin
 end;
 $$;
 
--- Jobs ----------------------------------------------------------------------
+-- Jobs
 
 create table if not exists public.jobs (
   id               uuid primary key default gen_random_uuid(),
@@ -85,7 +85,7 @@ create trigger jobs_set_updated_at
   before update on public.jobs
   for each row execute function public.set_updated_at();
 
--- Applications --------------------------------------------------------------
+-- Applications
 -- on delete restrict: removing a job must never silently wipe its applicants.
 -- Close a job instead of deleting it.
 
@@ -163,7 +163,7 @@ alter table public.applications add column if not exists scorecard_count integer
 alter table public.applications drop constraint if exists applications_scorecard_count_check;
 alter table public.applications add constraint applications_scorecard_count_check check (scorecard_count >= 0);
 
--- Hiring managers, scorecards and audit log ------------------------------------
+-- Hiring managers, scorecards and audit log
 -- Which hiring manager (by login email) reviews candidates for a job. Kept off the jobs table
 -- because jobs are publicly readable.
 create table if not exists public.job_managers (
@@ -224,7 +224,7 @@ create trigger scorecards_set_updated_at
   before update on public.scorecards
   for each row execute function public.set_updated_at();
 
--- Interview scheduling --------------------------------------------------------
+-- Interview scheduling
 -- The latest booking lives on the application. interview_notes are shared with the candidate
 -- (portal and notification emails); admin_notes never are. All five columns are null until an
 -- interview is scheduled.
@@ -251,7 +251,7 @@ alter table public.application_audit add constraint application_audit_action_che
     'interview_scheduled', 'candidate_withdrew'
   ));
 
--- Pipeline sorting and filtering ---------------------------------------------------
+-- Pipeline sorting and filtering
 -- scorecard_average is the mean of every criterion across all scorecards (1-5) and
 -- scorecard_recommendation is the most recent scorecard's recommendation. The API keeps both in step
 -- with scorecard_count; the update below fills them in for scorecards saved before these columns existed.
@@ -310,7 +310,7 @@ revoke all on public.scorecards from anon, authenticated;
 revoke all on public.application_audit from anon, authenticated;
 -- No policies: only the API (service role key) reads or writes these tables.
 
--- Candidate portal ------------------------------------------------------------
+-- Candidate portal
 -- application_events is the candidate-visible history shown in the portal. Never
 -- write internal notes here: everything in this table can be shown to the candidate.
 create table if not exists public.application_events (
@@ -410,7 +410,7 @@ create trigger applications_set_updated_at
   before update on public.applications
   for each row execute function public.set_updated_at();
 
--- Row-Level Security --------------------------------------------------------
+-- Row-Level Security
 
 alter table public.jobs enable row level security;
 alter table public.applications enable row level security;
@@ -484,7 +484,7 @@ create policy "Admins can delete applications"
   to authenticated
   using ((select public.is_admin()));
 
--- Seed data -----------------------------------------------------------------
+-- Seed data
 
 insert into public.jobs
   (slug, title, department, location, employment_type, work_mode, summary,

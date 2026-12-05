@@ -63,7 +63,7 @@ export function JobsManager({ jobs, error, onRetry, onJobSaved }: Props) {
   return (
     <section aria-labelledby="jobs-heading">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id="jobs-heading" className="text-lg font-semibold text-slate-900">
+        <h2 id="jobs-heading" className="text-lg font-semibold text-ink">
           Jobs
         </h2>
         <Button onClick={() => setDialog({ type: "form", job: null })}>
@@ -90,7 +90,7 @@ export function JobsManager({ jobs, error, onRetry, onJobSaved }: Props) {
           action={<Button onClick={() => setDialog({ type: "form", job: null })}>New job</Button>}
         />
       ) : (
-        <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {jobs.map((job) => {
             const salary = formatSalary(job);
             const busy = busyId === job.id;
@@ -98,15 +98,15 @@ export function JobsManager({ jobs, error, onRetry, onJobSaved }: Props) {
               <li key={job.id} className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate font-medium text-slate-900">{job.title}</h3>
+                    <h3 className="truncate font-medium text-ink">{job.title}</h3>
                     <Badge value={job.status} label={JOB_STATUS_LABELS[job.status]} />
                   </div>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-muted">
                     {job.department} · {job.location} · {WORK_MODE_LABELS[job.work_mode]} ·{" "}
                     {EMPLOYMENT_LABELS[job.employment_type]}
                     {salary && ` · ${salary}`}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-fog">
                     Updated {formatDate(job.updated_at)}
                     {" · "}
                     {job.hiring_manager_email ? `Hiring manager: ${job.hiring_manager_email}` : "No hiring manager assigned"}
@@ -159,8 +159,8 @@ export function JobsManager({ jobs, error, onRetry, onJobSaved }: Props) {
 
       {dialog?.type === "delete" && (
         <Modal title="Delete job" onClose={() => setDialog(null)}>
-          <p className="text-sm text-slate-600">
-            <span className="font-medium text-slate-900">{dialog.job.title}</span> will be taken off the careers page.
+          <p className="text-sm text-muted">
+            <span className="font-medium text-ink">{dialog.job.title}</span> will be taken off the careers page.
             Applicants are kept for your records, so the role stays in this list as Closed.
           </p>
           {actionError && (
@@ -175,7 +175,7 @@ export function JobsManager({ jobs, error, onRetry, onJobSaved }: Props) {
             <Button
               loading={busyId === dialog.job.id}
               onClick={() => remove(dialog.job)}
-              className="border-red-700 bg-red-700 hover:bg-red-800"
+              variant="danger"
             >
               Delete job
             </Button>

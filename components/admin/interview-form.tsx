@@ -67,8 +67,8 @@ export function InterviewScheduleModal({ candidateName, initial, defaultIntervie
   return (
     <Modal title="Schedule interview" onClose={saving ? () => {} : onClose}>
       <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
-        <p className="text-sm text-slate-600">
-          Book the interview with <span className="font-medium text-slate-900">{candidateName}</span>. The time, format,
+        <p className="text-sm text-muted">
+          Book the interview with <span className="font-medium text-ink">{candidateName}</span>. The time, format,
           link and notes below are shared with the candidate.
         </p>
         {error && <ErrorAlert message={error} />}

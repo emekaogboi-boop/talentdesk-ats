@@ -174,7 +174,7 @@ export interface InterviewDetails {
 }
 
 export type ApplicationWithJob = Application & {
-  job: Pick<Job, "id" | "slug" | "title" | "department">;
+  job: Pick<Job, "id" | "slug" | "title" | "department" | "requirements">;
 };
 
 export interface Scorecard {
@@ -245,7 +245,7 @@ export interface ManagerCandidate {
 }
 
 export interface ManagerRole {
-  job: Pick<Job, "id" | "title" | "department" | "location" | "work_mode" | "summary">;
+  job: Pick<Job, "id" | "title" | "department" | "location" | "work_mode" | "summary" | "requirements">;
   candidate_count: number;
 }
 
@@ -255,7 +255,7 @@ export interface ManagerWorkspaceData {
   candidates: ManagerCandidate[];
 }
 
-// Recruitment analytics --------------------------------------------------------
+// Recruitment analytics
 
 export interface AnalyticsInput {
   jobs: Pick<Job, "id" | "title" | "department" | "status" | "published_at">[];
@@ -334,7 +334,7 @@ export interface PublicApplicationStatus {
   updated_at: string;
 }
 
-// Candidate portal ------------------------------------------------------------
+// Candidate portal
 // Everything below is safe to show to the candidate who owns the application.
 // It never carries admin_notes, internal ids for other people, or the raw internal status.
 

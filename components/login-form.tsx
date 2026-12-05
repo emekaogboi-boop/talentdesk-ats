@@ -1,10 +1,11 @@
 "use client";
 
-import { Briefcase, ClipboardCheck, ShieldCheck, UsersRound } from "lucide-react";
+import { ClipboardCheck, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { apiFetch, ClientApiError, errorMessage } from "@/lib/client";
 import type { LoginResponse, StaffRole } from "@/lib/types";
+import { Wordmark } from "./site-header";
 import { Button, ErrorAlert, Field, inputClass } from "./ui";
 
 const HOME: Record<StaffRole, string> = { recruiter: "/admin", hiring_manager: "/manager" };
@@ -60,19 +61,16 @@ export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <Link href="/" className="mb-6 flex items-center justify-center gap-2 font-semibold tracking-tight text-white">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-900/40">
-          <Briefcase className="size-4" aria-hidden />
-        </span>
-        TalentDesk
+      <Link href="/" aria-label="TalentDesk home" className="mb-6 flex justify-center text-white">
+        <Wordmark />
       </Link>
 
-      <div className="rounded-2xl border border-t-2 border-slate-200 border-t-indigo-500 bg-white p-7 shadow-2xl shadow-black/30">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-600/15">
+      <div className="rounded-xl border border-line border-t-[3px] border-t-brass bg-surface p-7 shadow-lift">
+        <div className="flex size-10 items-center justify-center rounded-lg bg-info-bg text-link ring-1 ring-inset ring-info/25">
           <ShieldCheck className="size-5" aria-hidden />
         </div>
-        <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">Staff login</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="mt-4 font-display text-2xl font-medium tracking-tight text-ink">Staff login</h1>
+        <p className="mt-1 text-sm text-muted">
           Recruiters manage roles and the pipeline. Hiring managers review shortlisted candidates.
         </p>
 
@@ -92,17 +90,18 @@ export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
                 onClick={() => demoLogin("hiring_manager")}
                 loading={pending === "hiring_manager"}
                 disabled={busy}
-                className="h-full flex-col border-violet-700 bg-violet-600 py-3 hover:bg-violet-700"
+                variant="secondary"
+                className="h-full flex-col py-3"
               >
                 {pending !== "hiring_manager" && <ClipboardCheck className="size-5" aria-hidden />}
                 One-Click Demo Hiring Manager
               </Button>
             </div>
 
-            <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-              <span className="h-px flex-1 bg-slate-200" />
+            <div className="my-5 flex items-center gap-3 text-xs text-fog">
+              <span className="h-px flex-1 bg-line" />
               or sign in with email
-              <span className="h-px flex-1 bg-slate-200" />
+              <span className="h-px flex-1 bg-line" />
             </div>
           </>
         )}
@@ -141,8 +140,8 @@ export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
         </form>
       </div>
 
-      <p className="mt-4 text-center text-sm text-slate-400">
-        <Link href="/" className="transition-colors hover:text-white">
+      <p className="mt-4 text-center text-sm text-white/70">
+        <Link href="/" className="transition-colors hover:text-white focus-visible:outline-brass">
           ← Back to careers
         </Link>
       </p>

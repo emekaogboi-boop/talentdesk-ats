@@ -21,7 +21,7 @@ const STAGE_HINTS: Record<CandidateStatus, string> = {
 function StageTracker({ status }: { status: CandidateStatus }) {
   if (status === "withdrawn") {
     return (
-      <p className="mt-4 flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
+      <p className="mt-4 flex items-center gap-2 rounded-lg bg-alt px-3 py-2 text-sm font-medium text-ink">
         <XCircle className="size-4" aria-hidden />
         Application withdrawn
       </p>
@@ -30,7 +30,7 @@ function StageTracker({ status }: { status: CandidateStatus }) {
 
   if (status === "not_selected") {
     return (
-      <p className="mt-4 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+      <p className="mt-4 flex items-center gap-2 rounded-lg bg-error-bg px-3 py-2 text-sm font-medium text-error">
         <XCircle className="size-4" aria-hidden />
         Not moving forward
       </p>
@@ -46,17 +46,17 @@ function StageTracker({ status }: { status: CandidateStatus }) {
         return (
           <li key={stage} aria-current={active ? "step" : undefined} className="flex flex-col items-center gap-1.5 text-center">
             <span
-              className={`flex size-7 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset ${
+              className={`flex size-7 items-center justify-center rounded-full font-mono text-xs font-medium ring-1 ring-inset ${
                 done
-                  ? "bg-indigo-600 text-white ring-indigo-600"
+                  ? "bg-cta text-on-cta ring-focus"
                   : active
-                    ? "bg-white text-indigo-700 ring-2 ring-indigo-600"
-                    : "bg-white text-slate-400 ring-slate-300"
+                    ? "bg-surface text-link ring-2 ring-focus"
+                    : "bg-surface text-fog ring-line"
               }`}
             >
               {done ? <Check className="size-3.5" aria-hidden /> : index + 1}
             </span>
-            <span className={`text-[11px] font-medium sm:text-xs ${active ? "text-indigo-700" : done ? "text-slate-700" : "text-slate-400"}`}>
+            <span className={`text-[11px] font-medium sm:text-xs ${active ? "text-link" : done ? "text-ink" : "text-fog"}`}>
               {CANDIDATE_STATUS_LABELS[stage]}
             </span>
           </li>
@@ -119,10 +119,10 @@ export function StatusLookup({
 
       <div aria-live="polite">
         {results.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
-            <SearchX className="mx-auto size-6 text-slate-400" aria-hidden />
-            <h2 className="mt-3 text-base font-semibold text-slate-900">No applications found</h2>
-            <p className="mt-1 text-sm text-slate-500">We couldn&apos;t find an application for your email address.</p>
+          <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-10 text-center">
+            <SearchX className="mx-auto size-6 text-fog" aria-hidden />
+            <h2 className="mt-3 font-display text-lg font-medium text-ink">No applications found</h2>
+            <p className="mt-1 text-sm text-muted">We couldn&apos;t find an application for your email address.</p>
           </div>
         )}
 
@@ -131,21 +131,21 @@ export function StatusLookup({
             {results.map((item) => (
               <li
                 key={`${item.job_title}-${item.applied_at}`}
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="rounded-xl border border-line bg-surface p-6 shadow-card"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-semibold text-slate-950">{item.job_title}</h2>
-                    <p className="text-xs text-slate-500">
+                    <h2 className="font-display text-xl font-medium text-ink">{item.job_title}</h2>
+                    <p className="text-xs text-muted">
                       Applied {formatDate(item.applied_at)} · Updated {formatDate(item.updated_at)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+                  <span className="rounded-sm bg-info-bg px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-widest text-info ring-1 ring-inset ring-info/25">
                     {CANDIDATE_STATUS_LABELS[item.status]}
                   </span>
                 </div>
                 <StageTracker status={item.status} />
-                <p className="mt-4 text-sm text-slate-600">{STAGE_HINTS[item.status]}</p>
+                <p className="mt-4 text-sm text-muted">{STAGE_HINTS[item.status]}</p>
               </li>
             ))}
           </ul>

@@ -25,14 +25,15 @@ async function Status() {
 
 export default function StatusPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-canvas">
       <SiteHeader />
       <main className="flex-1">
         <Hero>
-          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-champagne">Application status</p>
+          <h1 className="mt-3 max-w-3xl font-display text-4xl font-medium tracking-tight text-white sm:text-5xl">
             Check your application status
           </h1>
-          <p className="mt-3 max-w-xl text-sm text-slate-300">
+          <p className="mt-3 max-w-xl text-sm text-white/75">
             Verify the email you applied with to see where each of your applications stands.
           </p>
         </Hero>
