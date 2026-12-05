@@ -65,15 +65,19 @@ Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants f
 app/                 Pages and API route handlers
   api/               jobs, applications, auth/login, auth/logout, portal (candidate session, data, profile)
   admin/             Server-checked admin page
-components/          Careers board, job detail, admin dashboard, manager workspace, screening insights panel, theme toggle
+  journal/           "From the Desk" editorial journal (index and article pages)
+components/          Careers board, job detail, admin dashboard, manager workspace, screening insights panel, theme toggle, journal cards
 lib/
+  articles.ts        Journal articles and reading-time helpers
+  reviewer-access.ts Optional sandbox credentials shown on /login
   store.ts           Data layer: Supabase store and in-memory demo store
   validation.ts      Request parsing, allowlisted fields, size limits
   auth.ts            Session cookie helpers and role guards (recruiter, hiring manager)
   rate-limit.ts      Per-IP limiter for login and applications
   screening-insights.ts  Deterministic role alignment, interview prompts and application brief
   theme.ts           Theme preference storage key and the pre-paint script
-supabase/schema.sql  Tables, constraints, indexes, RLS policies, seed data
+supabase/schema.sql  Tables, constraints, indexes, RLS policies, role grants, starter jobs
+supabase/seed.sql    Idempotent sample roles, applications, scorecards and interview bookings
 ```
 
 All database access happens on the server. Route handlers validate input, check the caller, and then call the store. The browser never talks to Supabase directly.
@@ -121,6 +125,39 @@ Demo staff session cookies are signed with `AUTH_SECRET`. Outside production a m
 ### Demo candidate
 
 Go to `/portal` and click **One-Click Demo Candidate Login**. It signs you in as Maya Chen (`maya.chen@example.com`), who has three applications at different stages. The button only appears on the demo store. Real candidate sign-in is the email-code flow described under [Security](#production-and-security-settings): in local demo mode the 6-digit code is printed to the server console instead of being emailed.
+
+### Live Demo & Reviewer Credentials
+
+Evaluators can try every surface of a Supabase-backed deployment with these sandbox accounts. They hold the sample roles and applications from [supabase/seed.sql](supabase/seed.sql).
+
+| Role | Sign in at | Email | Password | Opens |
+| --- | --- | --- | --- | --- |
+| Recruiter | `/login` | `recruiter.review@talentdesk.demo` | `ReviewTalentDesk2026!` | `/admin` |
+| Hiring Manager | `/login` | `manager.review@talentdesk.demo` | `ReviewTalentDesk2026!` | `/manager` |
+| Candidate (OTP portal) | `/portal` | Any email you can read, such as the one you apply with | One-time 6-digit code sent to that email | `/portal` |
+
+The hiring manager sees six of the ten seeded roles and the candidates in the interview stages. The seeded candidate addresses use `example.com` and cannot receive mail, so to try the candidate portal apply to any open role with your own email, then request a code on `/portal`.
+
+To show the sandbox panel on `/login`, set these in `.env.local` or your host's environment:
+
+```
+NEXT_PUBLIC_SHOW_REVIEWER_ACCESS=true
+NEXT_PUBLIC_REVIEWER_PASSWORD=ReviewTalentDesk2026!
+```
+
+`NEXT_PUBLIC_REVIEWER_PASSWORD` is optional and defaults to the value above. The panel lists both accounts and has **Use Recruiter** and **Use Hiring Manager** buttons that fill the email and password fields. Anything `NEXT_PUBLIC_` is visible to every visitor, so only enable it on a sandbox project and never reuse a real password.
+
+The accounts must exist in Supabase Authentication with the same password, and each needs its role (see step 4 under [Use Supabase](#use-supabase)):
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"recruiter"}'
+where email = 'recruiter.review@talentdesk.demo';
+
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"hiring_manager"}'
+where email = 'manager.review@talentdesk.demo';
+```
 
 ### Production and security settings
 
@@ -187,7 +224,8 @@ Other protections:
 
    Then assign the manager to a role with the job form's **Hiring manager email** field. Re-running `schema.sql` on an existing database renames the old stages (`reviewing` to `recruiter_review`, `interview` to `interview_scheduled`, `offer` to `offer_sent`).
 
-5. Restart the dev server and sign in with that user. The demo buttons will not work in this mode.
+5. Optional sample data: run [supabase/seed.sql](supabase/seed.sql) in the SQL editor after the schema. It adds ten open roles across Engineering, Product, Design, Legal & Compliance and Operations, assigns six of them to `manager.review@talentdesk.demo`, and loads ten applications across the pipeline with scorecards and interview bookings. It skips rows that already exist, so it is safe to re-run.
+6. Restart the dev server and sign in with that user. The demo buttons will not work in this mode.
 
 ### Scripts
 

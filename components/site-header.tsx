@@ -1,4 +1,4 @@
-import { Lock, Search, UserRound } from "lucide-react";
+import { BookOpen, Briefcase, Lock, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -24,13 +24,21 @@ export function SiteHeader() {
           <Wordmark />
         </Link>
         <nav aria-label="Primary" className="flex items-center gap-0.5 sm:gap-1.5">
+          <Link href="/#roles" aria-label="Open roles" className={`${NAV_LINK} max-sm:hidden`}>
+            <Briefcase className="size-3.5" aria-hidden />
+            <span>Open roles</span>
+          </Link>
+          <Link href="/journal" aria-label="Journal" className={NAV_LINK}>
+            <BookOpen className="size-3.5" aria-hidden />
+            <span className="sr-only sm:not-sr-only">Journal</span>
+          </Link>
           <Link href="/portal" aria-label="Candidate Portal" className={NAV_LINK}>
             <UserRound className="size-3.5" aria-hidden />
             <span className="sr-only sm:not-sr-only">Candidate Portal</span>
           </Link>
-          <Link href="/status" aria-label="Check status" className={NAV_LINK}>
+          <Link href="/status" aria-label="Check status" className={`${NAV_LINK} max-sm:hidden`}>
             <Search className="size-3.5" aria-hidden />
-            <span className="sr-only sm:not-sr-only">Check status</span>
+            <span>Check status</span>
           </Link>
           <Link
             href="/login"

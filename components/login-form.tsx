@@ -1,9 +1,10 @@
 "use client";
 
-import { ClipboardCheck, ShieldCheck, UsersRound } from "lucide-react";
+import { ClipboardCheck, KeyRound, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { apiFetch, ClientApiError, errorMessage } from "@/lib/client";
+import type { ReviewerAccess } from "@/lib/reviewer-access";
 import type { LoginResponse, StaffRole } from "@/lib/types";
 import { Wordmark } from "./site-header";
 import { Button, ErrorAlert, Field, inputClass } from "./ui";
@@ -12,7 +13,13 @@ const HOME: Record<StaffRole, string> = { recruiter: "/admin", hiring_manager: "
 
 type Pending = "form" | StaffRole | null;
 
-export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
+export function LoginForm({
+  demoAvailable,
+  reviewerAccess = null,
+}: {
+  demoAvailable: boolean;
+  reviewerAccess?: ReviewerAccess | null;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -55,6 +62,13 @@ export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
     } finally {
       setPending(null);
     }
+  }
+
+  function fillSandbox(creds: { email: string; password: string }) {
+    setError(null);
+    setFieldErrors({});
+    setEmail(creds.email);
+    setPassword(creds.password);
   }
 
   const busy = pending !== null;
@@ -139,6 +153,60 @@ export function LoginForm({ demoAvailable }: { demoAvailable: boolean }) {
           </Button>
         </form>
       </div>
+
+      {reviewerAccess && (
+        <section
+          aria-labelledby="reviewer-access-title"
+          className="mt-4 rounded-xl border border-line border-t-[3px] border-t-brass bg-alt p-5 shadow-card"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="size-4 text-brass-text" aria-hidden />
+            <h2
+              id="reviewer-access-title"
+              className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-brass-text"
+            >
+              Reviewer Sandbox Access
+            </h2>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Two sandbox accounts with sample roles and applications. Pick one to fill the form, then sign in.
+          </p>
+          <dl className="mt-4 space-y-3 rounded-lg border border-line bg-surface p-3 text-sm">
+            <div>
+              <dt className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted">Recruiter</dt>
+              <dd className="mt-0.5 break-all font-mono text-xs text-ink">{reviewerAccess.recruiterEmail}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted">Hiring manager</dt>
+              <dd className="mt-0.5 break-all font-mono text-xs text-ink">{reviewerAccess.managerEmail}</dd>
+            </div>
+            <div className="border-t border-line pt-3">
+              <dt className="font-mono text-[10px] font-medium uppercase tracking-widest text-muted">Shared password</dt>
+              <dd className="mt-0.5 break-all font-mono text-xs text-ink">{reviewerAccess.password}</dd>
+            </div>
+          </dl>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => fillSandbox({ email: reviewerAccess.recruiterEmail, password: reviewerAccess.password })}
+            >
+              <UsersRound className="size-3.5" aria-hidden />
+              Use Recruiter
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => fillSandbox({ email: reviewerAccess.managerEmail, password: reviewerAccess.password })}
+            >
+              <ClipboardCheck className="size-3.5" aria-hidden />
+              Use Hiring Manager
+            </Button>
+          </div>
+        </section>
+      )}
 
       <p className="mt-4 text-center text-sm text-white/70">
         <Link href="/" className="transition-colors hover:text-white focus-visible:outline-brass">

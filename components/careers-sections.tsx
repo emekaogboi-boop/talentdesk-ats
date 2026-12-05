@@ -297,17 +297,18 @@ export function SiteFooter() {
     {
       title: "Careers",
       links: [
-        { href: "#roles", label: "Open roles" },
-        { href: "#culture", label: "How we work" },
-        { href: "#benefits", label: "Perks" },
-        { href: "#process", label: "Hiring process" },
+        { href: "/#roles", label: "Open roles" },
+        { href: "/journal", label: "Journal" },
+        { href: "/#culture", label: "How we work" },
+        { href: "/#benefits", label: "Perks" },
+        { href: "/#process", label: "Hiring process" },
       ],
     },
     {
       title: "Candidates",
       links: [
         { href: "/status", label: "Check your status" },
-        { href: "#faq", label: "FAQ" },
+        { href: "/#faq", label: "FAQ" },
       ],
     },
     {

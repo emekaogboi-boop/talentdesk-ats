@@ -1,5 +1,6 @@
 import { CareersBoard } from "@/components/careers-board";
 import { CareersSearchProvider } from "@/components/careers-search";
+import { JournalPreviewSection } from "@/components/journal";
 import {
   BenefitsSection,
   CultureSection,
@@ -26,6 +27,7 @@ export default function CareersPage() {
           <BenefitsSection />
           <ProcessSection />
           <FaqSection />
+          <JournalPreviewSection />
         </main>
       </CareersSearchProvider>
       <SiteFooter />
