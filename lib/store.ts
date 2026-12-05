@@ -793,6 +793,14 @@ function readDemoToken(token: string): StaffUser | null {
   }
 }
 
+// Demo timestamps never repeat or go backwards, so audit logs and scorecards sort deterministically
+// even when several writes land in the same millisecond.
+let lastDemoTick = 0;
+function demoNow(): string {
+  lastDemoTick = Math.max(Date.now(), lastDemoTick + 1);
+  return new Date(lastDemoTick).toISOString();
+}
+
 function matches(haystack: string, needle: string): boolean {
   return haystack.toLowerCase().includes(needle.toLowerCase());
 }
@@ -830,7 +838,7 @@ function createDemoStore(): Store {
       to_status: null,
       detail: null,
       ...extra,
-      created_at: new Date().toISOString(),
+      created_at: demoNow(),
     });
   };
 
@@ -1049,7 +1057,7 @@ function createDemoStore(): Store {
       const previous = app.status;
       assertInterviewStage(payload, previous);
       const previousNotes = app.admin_notes;
-      const now = new Date().toISOString();
+      const now = demoNow();
       const { interview, ...fields } = payload;
       Object.assign(app, fields, interviewChange(payload, previous), { updated_at: now });
       const staff = { actor_name: actor.name, actor_role: actor.role };
@@ -1153,7 +1161,7 @@ function createDemoStore(): Store {
       const app = state.applications.find((a) => a.id === applicationId);
       if (!app || !managerCanSee(app, reviewer.email)) return null;
 
-      const now = new Date().toISOString();
+      const now = demoNow();
       const existing = state.scorecards.find(
         (s) => s.application_id === applicationId && s.reviewer_email === reviewer.email,
       );

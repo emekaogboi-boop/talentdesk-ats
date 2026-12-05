@@ -328,10 +328,8 @@ describe("stage transitions and audit log", () => {
 
       const { audit } = await applicationDetail(recruiter, id);
       expect(audit).toHaveLength(index + 2);
-      expect(audit[0]).toMatchObject({
-        action: "stage_changed",
+      expect(audit.find((e) => e.action === "stage_changed" && e.to_status === status)).toMatchObject({
         from_status: previous,
-        to_status: status,
         actor_name: "Rachel Nguyen",
         actor_role: "recruiter",
       });
@@ -498,14 +496,19 @@ describe("manager scorecards", () => {
     expect(second.status).toBe(200);
     expect(second.json.data.id).toBe(first.json.data.id);
     expect(second.json.data.created_at).toBe(first.json.data.created_at);
+    expect(second.json.data.updated_at > first.json.data.updated_at).toBe(true);
     expect(second.json.data).toMatchObject({ technical: 2, recommendation: "no_hire" });
 
     const detail = await applicationDetail(recruiter, id);
     expect(detail.scorecards).toHaveLength(1);
     expect(detail.scorecards[0].summary).toBe("Changed my mind after the follow-up call.");
     expect(detail.application.scorecard_count).toBe(1);
+    const submitted = detail.audit.filter((e) => e.action === "scorecard_submitted");
+    expect(submitted).toHaveLength(2);
+    expect(submitted.map((e) => e.detail)).toContain(
+      "Updated: No Hire (technical 2, communication 5, problem solving 4)",
+    );
     expect(detail.audit[0].detail).toBe("Updated: No Hire (technical 2, communication 5, problem solving 4)");
-    expect(detail.audit.filter((e) => e.action === "scorecard_submitted")).toHaveLength(2);
   });
 
   it("keeps the seeded scorecard on its own application", async () => {
