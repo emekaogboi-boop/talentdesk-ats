@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description: "Browse open roles at TalentDesk and apply in minutes.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
