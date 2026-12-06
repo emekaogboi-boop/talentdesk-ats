@@ -543,11 +543,11 @@ values
   )
 on conflict (slug) do nothing;
 
--- Role grants. Row-Level Security stays enabled on every table, so these privileges only open
--- the door; the policies above still decide which rows each role can see or change.
+-- Role grants. Only service_role receives broad privileges; anon and authenticated
+-- retain only the explicit table grants and RLS policies defined above.
 grant usage on schema public to anon, authenticated, service_role;
-grant all privileges on all tables in schema public to anon, authenticated, service_role;
-grant all privileges on all sequences in schema public to anon, authenticated, service_role;
-grant all privileges on all functions in schema public to anon, authenticated, service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant all privileges on all functions in schema public to service_role;
 
 commit;

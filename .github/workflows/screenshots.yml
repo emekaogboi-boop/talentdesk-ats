@@ -1,0 +1,39 @@
+name: Screenshots
+
+on:
+  workflow_dispatch:
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    env:
+      TALENTDESK_DEMO_MODE: "true"
+      AUTH_SECRET: "ci-screenshots-only-auth-secret-32chars"
+      CANDIDATE_SESSION_SECRET: "ci-screenshots-only-cand-secret-32chars"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Capture screenshots
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3000 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          npx wait-on http://127.0.0.1:3000 --timeout 30000
+          node scripts/screenshots.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talentdesk-screenshots
+          path: docs/screenshots/*.png
