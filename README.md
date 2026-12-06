@@ -2,6 +2,26 @@
 
 TalentDesk is a small applicant tracking system. Candidates browse open roles and apply from a public careers page. Recruiters sign in to an admin dashboard, manage job postings, and move applicants through a hiring pipeline.
 
+## Engineering Highlights
+
+- **Role-based access control** across three roles (recruiter, hiring manager, candidate) with strict field-level isolation. Each role only receives the fields it is allowed to see.
+- **Security hardening:** fail-closed production config, magic-byte PDF/DOCX validation, HMAC-hashed OTPs with atomic attempt limits, anti-enumeration on duplicate applications, CSRF origin checks, and CSV formula escaping.
+- **Dual-mode Store abstraction:** Supabase PostgreSQL with Row-Level Security, or a zero-config in-memory demo mode. Backed by Vitest tests and GitHub Actions CI.
+
+## Screenshots
+
+### Public Careers Board
+![Public Careers Board](docs/screenshots/careers-board.png)
+
+### Recruiter Dashboard
+![Recruiter Dashboard](docs/screenshots/recruiter-dashboard.png)
+
+### Hiring Manager Workspace
+![Hiring Manager Workspace](docs/screenshots/hiring-manager.png)
+
+### Candidate Portal
+![Candidate Portal](docs/screenshots/candidate-portal.png)
+
 ## What it does
 
 **Candidates**
