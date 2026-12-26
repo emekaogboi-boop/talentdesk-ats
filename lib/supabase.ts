@@ -1,6 +1,8 @@
+import { portfolioPreview } from "./preview-demo";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 function readEnv() {
+  if (portfolioPreview) return { url: undefined, anonKey: undefined, serviceRoleKey: undefined };
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();

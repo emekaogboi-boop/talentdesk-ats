@@ -1,3 +1,5 @@
+import { portfolioPreview } from "./preview-demo";
+import { previewKeys } from "./preview-keys";
 import { randomBytes } from "node:crypto";
 import { isSupabaseConfigured, supabaseEnvProblems } from "./supabase";
 
@@ -15,7 +17,7 @@ declare global {
 export const isProduction = () => process.env.NODE_ENV === "production";
 
 // Production only runs on the in-memory demo data when someone opts in on purpose.
-export const isDemoOptIn = () => process.env.TALENTDESK_DEMO_MODE?.trim().toLowerCase() === "true";
+export const isDemoOptIn = () => portfolioPreview || process.env.TALENTDESK_DEMO_MODE?.trim().toLowerCase() === "true";
 
 // True when requests will be served by the demo store (and so demo logins exist).
 export function isDemoModeActive(): boolean {
@@ -30,6 +32,7 @@ export function isStrongSecret(value: string | undefined): value is string {
 }
 
 function envValue(name: string): string | undefined {
+  if (portfolioPreview) return previewKeys[name];
   return process.env[name]?.trim() || undefined;
 }
 

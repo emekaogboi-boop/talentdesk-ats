@@ -10,6 +10,8 @@ TalentDesk tracks applications from submission to a hiring decision. Recruiters 
 
 ## Try the hiring workflow
 
+The portfolio preview for this branch uses sample data. A Vercel preview build generates server-only session keys. Supabase, SMTP and outbound webhooks are disabled in that sandbox. State is in memory and can reset between requests. Production retains its existing configuration.
+
 Run `npm ci` and `npm run dev` with no environment variables. Open [localhost:3000](http://localhost:3000) to use the in-memory sample data. Restarting the server resets the demo.
 
 1. **Apply** — Browse the careers board, open a role and submit a sample application. Visit [the journal](http://localhost:3000/journal) for illustrated stories about interviews, engineering and pay.
