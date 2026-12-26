@@ -1,49 +1,43 @@
-import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
-
-const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:3000";
-const outDir = "docs/screenshots";
-
-await mkdir(outDir, { recursive: true });
+import { mkdir } from "node:fs/promises";
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+await mkdir("docs/screenshots", { recursive: true });
+
+async function capture(name, path, ready, login, mobile = false) {
+  const context = await browser.newContext({
+    baseURL: "http://localhost:3000",
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1040 },
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: "en-US",
+    timezoneId: "America/Toronto",
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(path, { timeout: 90000 });
+    if (login) await page.getByRole("button", { name: login }).click();
+    await page.getByText(ready).first().waitFor({ timeout: 60000 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.addStyleTag({ content: "nextjs-portal {display:none!important}" });
+    await page.screenshot({
+      path: "docs/screenshots/" + name + ".png",
+      animations: "disabled",
+      fullPage: name === "article",
+    });
+  } finally {
+    await context.close();
+  }
+}
 
 try {
-  // 1. Public careers board
-  const publicPage = await context.newPage();
-  await publicPage.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
-  await publicPage.screenshot({ path: `${outDir}/careers-board.png` });
-  await publicPage.close();
-
-  // 2. Recruiter dashboard
-  const recruiterContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const recruiterPage = await recruiterContext.newPage();
-  await recruiterPage.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
-  await recruiterPage.getByRole("button", { name: "One-Click Demo Recruiter" }).click();
-  await recruiterPage.waitForURL("**/admin");
-  await recruiterPage.waitForLoadState("networkidle");
-  await recruiterPage.screenshot({ path: `${outDir}/recruiter-dashboard.png` });
-  await recruiterContext.close();
-
-  // 3. Hiring manager workspace
-  const managerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const managerPage = await managerContext.newPage();
-  await managerPage.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
-  await managerPage.getByRole("button", { name: "One-Click Demo Hiring Manager" }).click();
-  await managerPage.waitForURL("**/manager");
-  await managerPage.waitForLoadState("networkidle");
-  await managerPage.screenshot({ path: `${outDir}/hiring-manager.png` });
-  await managerContext.close();
-
-  // 4. Candidate portal
-  const portalContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const portalPage = await portalContext.newPage();
-  await portalPage.goto(`${baseUrl}/portal`, { waitUntil: "networkidle" });
-  await portalPage.getByRole("button", { name: "One-Click Demo Candidate Login" }).click();
-  await portalPage.waitForLoadState("networkidle");
-  await portalPage.screenshot({ path: `${outDir}/candidate-portal.png` });
-  await portalContext.close();
+  await capture("careers-board", "/", /Senior Frontend Engineer/i);
+  await capture("journal", "/journal", /Small pull requests/i);
+  await capture("journal-mobile", "/journal", /Small pull requests/i, undefined, true);
+  await capture("article", "/journal/small-pull-requests-are-a-kindness", /Small pull requests/i);
+  await capture("recruiter-dashboard", "/login", /Action Required/i, /One-Click Demo Recruiter/i);
+  await capture("hiring-manager", "/login", /Senior Frontend Engineer/i, /One-Click Demo Hiring Manager/i);
+  await capture("candidate-portal", "/portal", /My Profile/i, /One-Click Demo Candidate/i);
 } finally {
   await browser.close();
 }

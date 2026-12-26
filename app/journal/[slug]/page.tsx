@@ -1,3 +1,4 @@
+import { ArticleCover } from "@/components/article-cover";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -96,6 +97,9 @@ async function ArticleContent({ params }: ArticlePageProps) {
           </p>
           <div className="brass-rule mt-8" aria-hidden />
         </header>
+        <div className="my-9 overflow-hidden rounded-xl">
+          <ArticleCover slug={article.slug} />
+        </div>
 
         <div className="max-w-[68ch] font-sans">
           {article.body.map((block, index) => (

@@ -1,33 +1,46 @@
-# TalentDesk
+<img src="app/icon.svg" alt="" width="52" />
 
-TalentDesk is a small applicant tracking system. Candidates browse open roles and apply from a public careers page. Recruiters sign in to an admin dashboard, manage job postings, and move applicants through a hiring pipeline.
+# TalentDesk ATS
 
-## Engineering Highlights
+A candidate applies for a job. A recruiter schedules an interview. A hiring manager submits a scorecard. TalentDesk connects those steps while keeping internal feedback out of the candidate portal.
 
-- **Role-based access control** across three roles (recruiter, hiring manager, candidate) with strict field-level isolation. Each role only receives the fields it is allowed to see.
-- **Security hardening:** fail-closed production config, magic-byte PDF/DOCX validation, HMAC-hashed OTPs with atomic attempt limits, anti-enumeration on duplicate applications, CSRF origin checks, and CSV formula escaping.
-- **Dual-mode Store abstraction:** Supabase PostgreSQL with Row-Level Security, or a zero-config in-memory demo mode. Backed by Vitest tests and GitHub Actions CI.
+**Next.js · TypeScript · PostgreSQL / Supabase · Tailwind CSS · Vitest**
 
-## Screenshots
+[Run locally](#local-setup) · [Architecture](#architecture) · [Screening logic](#screening-insights) · [API](#api)
 
-### Public Careers Board
-![Public Careers Board](docs/screenshots/careers-board.png)
+## Try the hiring workflow
 
-### Recruiter Dashboard
-![Recruiter Dashboard](docs/screenshots/recruiter-dashboard.png)
+Run `npm ci` and `npm run dev` with no environment variables. Open [localhost:3000](http://localhost:3000) to use the in-memory sample data. Restarting the server resets the demo.
 
-### Hiring Manager Workspace
-![Hiring Manager Workspace](docs/screenshots/hiring-manager.png)
+1. **Apply** — Browse the careers board, open a role and submit a sample application. Visit [the journal](http://localhost:3000/journal) for illustrated stories about interviews, engineering and pay.
+2. **Review** — Choose the demo recruiter at [staff login](http://localhost:3000/login). Open an application and compare the screening summary with the submitted evidence.
+3. **Score** — Switch to the demo hiring manager at staff login. Open an assigned role and submit feedback.
+4. **Check the candidate view** — Open [the portal](http://localhost:3000/portal) as Maya Chen. Compare her application timeline with the staff view.
 
-### Candidate Portal
-![Candidate Portal](docs/screenshots/candidate-portal.png)
+The company stories and demo profiles are fictional. Use sample information when exploring the app.
+
+## Product tour
+
+| Careers board | Recruiter dashboard |
+| --- | --- |
+| [![Search open roles](docs/screenshots/careers-board.png)](docs/screenshots/careers-board.png) | [![Review applicants](docs/screenshots/recruiter-dashboard.png)](docs/screenshots/recruiter-dashboard.png) |
+| **Hiring manager workspace** | **Candidate portal** |
+| [![Score an application](docs/screenshots/hiring-manager.png)](docs/screenshots/hiring-manager.png) | [![Track an application](docs/screenshots/candidate-portal.png)](docs/screenshots/candidate-portal.png) |
+
+To refresh the gallery, start the local demo with `npm run dev -- --webpack` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article and a mobile preview using a fresh Chromium session for each page.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.56.1
+npx playwright install chromium
+node scripts/screenshots.mjs
+```
 
 ## What it does
 
 **Candidates**
 - Browse open roles from a Midnight Navy landing page. The search pill (role and location) and the sticky filter sidebar (department, work mode, employment type) narrow the list together; active filters show as removable pills with a **Clear all** link. Roles published in the last 14 days get the brass top accent and a NEW tag.
 - Read the full role (summary, description, requirements, salary range).
-- Apply with a name, email, an optional PDF resume (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
+- Apply with a name, email, an optional résumé (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
 - Check the review stage of your applications at `/status`. Verify the email you applied with using a one-time code; the page then shows only role titles, stages and dates.
 - Sign in to the candidate portal at `/portal` with a one-time code sent to the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
 
@@ -67,7 +80,6 @@ The public pages, candidate portal, recruiter dashboard and manager workspace sh
 - **Colour.** Semantic tokens live in `app/globals.css` as CSS variables and are exposed to Tailwind through `@theme` (`bg-canvas`, `bg-surface`, `border-line`, `text-ink`, `text-muted`, `bg-cta`, `text-success`, and so on). Light mode uses Ivory, Pure White, Parchment and Stone with Midnight Navy, Burgundy and Antique Brass accents. Midnight dark mode swaps in navy surfaces, ivory text and a Brass call to action.
 - **Theme toggle.** Light, System and Midnight, in the site header, the recruiter sidebar and the manager header. The choice is saved in `localStorage` (`talentdesk-theme`) and applied before first paint; System follows `prefers-color-scheme`.
 - **States.** Lists and panels show shimmer skeletons while loading, dashed empty states and inline error alerts with a retry, and every control has a visible focus ring. Animations respect `prefers-reduced-motion`.
-- The "Trusted by hiring teams at" names on the landing page are placeholder text in `components/landing-hero.tsx`; replace them with real employers or remove them.
 
 Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants for your records.
 
@@ -123,7 +135,7 @@ The rate limiter keeps counters in process memory. On a multi-instance deploymen
 You need Node.js 20.9 or newer.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

@@ -5,8 +5,6 @@ import type { FormEvent } from "react";
 import { useCareersSearch } from "./careers-search";
 import { Hero } from "./hero";
 
-const EMPLOYERS = ["Northwind & Co.", "Halden Health", "Meridian Labs", "Kestrel Freight", "Alder Foundry"];
-
 export function LandingHero() {
   const { filters, update } = useCareersSearch();
 
@@ -72,16 +70,6 @@ export function LandingHero() {
         </button>
       </form>
 
-      <div className="mt-12">
-        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-champagne/70">
-          Trusted by hiring teams at
-        </p>
-        <ul className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 font-display text-lg italic text-champagne/80">
-          {EMPLOYERS.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ul>
-      </div>
     </Hero>
   );
 }
