@@ -41,12 +41,10 @@ async function capture(name, path, ready, login, mobile = false) {
       }));
       console.log("REVIEW", name, theme, JSON.stringify(metrics), JSON.stringify(report.violations.map(v => [v.id,v.nodes.length,v.nodes[0]?.target,v.nodes[0]?.failureSummary])));
     };
-    {
-      await checkView("light");
-      await page.emulateMedia({ colorScheme: "dark" });
-      await checkView("dark");
-      await page.emulateMedia({ colorScheme: "light" });
-    }
+    await checkView("light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await checkView("dark");
+    await page.emulateMedia({ colorScheme: "light" });
     if (name === "journal-mobile") {
       await page.getByRole("searchbox", {name:"Search articles"}).fill("zzznomatches");
       await page.getByText(/No matches. Try/).waitFor();

@@ -2,7 +2,7 @@
 
 # TalentDesk ATS
 
-A candidate applies for a job. A recruiter schedules an interview. A hiring manager submits a scorecard. TalentDesk connects those steps while keeping internal feedback out of the candidate portal.
+TalentDesk tracks applications from submission to a hiring decision. Recruiters manage the pipeline, managers review assigned candidates, and applicants see a timeline without internal notes.
 
 **Next.js · TypeScript · PostgreSQL / Supabase · Tailwind CSS · Vitest**
 
@@ -13,7 +13,7 @@ A candidate applies for a job. A recruiter schedules an interview. A hiring mana
 Run `npm ci` and `npm run dev` with no environment variables. Open [localhost:3000](http://localhost:3000) to use the in-memory sample data. Restarting the server resets the demo.
 
 1. **Apply** — Browse the careers board, open a role and submit a sample application. Visit [the journal](http://localhost:3000/journal) for illustrated stories about interviews, engineering and pay.
-2. **Review** — Choose the demo recruiter at [staff login](http://localhost:3000/login). Open an application and compare the screening summary with the submitted evidence.
+2. **Review** — Choose the demo recruiter at [staff login](http://localhost:3000/login). Select **Take a tour** to visit all five workspaces. Open an application and compare the screening summary with the submitted evidence.
 3. **Score** — Switch to the demo hiring manager at staff login. Open an assigned role and submit feedback.
 4. **Check the candidate view** — Open [the portal](http://localhost:3000/portal) as Maya Chen. Compare her application timeline with the staff view.
 
@@ -30,17 +30,25 @@ The company stories and demo profiles are fictional. Use sample information when
 
 | Careers board | Recruiter dashboard |
 | --- | --- |
-| [![Search open roles](docs/screenshots/careers-board.png)](docs/screenshots/careers-board.png) | [![Review applicants](docs/screenshots/recruiter-dashboard.png)](docs/screenshots/recruiter-dashboard.png) |
+| [![Search open roles](docs/screenshots/careers-board.jpg)](docs/screenshots/careers-board.jpg) | [![Review applicants](docs/screenshots/recruiter-dashboard.jpg)](docs/screenshots/recruiter-dashboard.jpg) |
 | **Hiring manager workspace** | **Candidate portal** |
-| [![Score an application](docs/screenshots/hiring-manager.png)](docs/screenshots/hiring-manager.png) | [![Track an application](docs/screenshots/candidate-portal.png)](docs/screenshots/candidate-portal.png) |
+| [![Score an application](docs/screenshots/hiring-manager.jpg)](docs/screenshots/hiring-manager.jpg) | [![Track an application](docs/screenshots/candidate-portal.jpg)](docs/screenshots/candidate-portal.jpg) |
 
-To refresh the gallery, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article a mobile preview and the hiring board using a fresh Chromium session for each page.
+| **Stage board** | **Journal** |
+| --- | --- |
+| [![Group candidates by stage](docs/screenshots/stage-board.jpg)](docs/screenshots/stage-board.jpg) | [![Browse the journal](docs/screenshots/journal.jpg)](docs/screenshots/journal.jpg) |
+
+To capture full-resolution PNGs for review, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article, a mobile preview and the hiring board using a fresh Chromium session for each page.
 
 ```sh
-npm install --no-save --package-lock=false playwright@1.56.1
+npm install --no-save --package-lock=false playwright@1.56.1 @axe-core/playwright@4.10.2
 npx playwright install chromium
 node scripts/screenshots.mjs
 ```
+
+### Browser checks
+
+The gallery workflow uses a fresh demo session for each view. It checks the five-step tour, the mobile theme switcher, article filters and recruiter navigation. Search the workflow logs for `REVIEW` to see automated accessibility findings, document overflow and navigation load times. These measurements use the local development server and do not estimate production speed. The screenshots above are compressed copies of the desktop captures.
 
 ## What it does
 
@@ -71,7 +79,7 @@ Internal stages map to the simplified candidate labels in one place, `lib/candid
 
 ## Screening insights
 
-`lib/screening-insights.ts` turns a job's requirements and a candidate's submitted application into a decision-support summary for the recruiter drawer and the hiring manager workspace. It is plain TypeScript: no AI model, no external service and no network call. The same input always gives the same output.
+`lib/screening-insights.ts` turns a job's requirements and a candidate's submitted application into a decision-support summary for the recruiter drawer and the hiring manager workspace. The TypeScript matcher runs locally and returns the same result for identical inputs. Reviewers can check each match against the original text.
 
 - **Role alignment.** Each requirement is reduced to its meaningful words (aliases such as `js` and `nodejs` are normalised). It is *evidenced* when the application's skills, cover note or work setup text contains them, *partly evidenced* when only some appear, and *not found* when none do. Each item lists the words found and not found, plus up to two excerpts copied verbatim from the application. Requirements that mention years get a note that the application can't confirm them.
 - **Interview prompts.** For requirements that are missing, can't be compared or only partly covered, it picks questions from `lib/interview-questions.ts` (matched to the Technical, Communication or Problem Solving criterion) and adds a follow-up naming the gap.
@@ -91,6 +99,33 @@ The public pages, candidate portal, recruiter dashboard and manager workspace sh
 Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants for your records.
 
 ## Architecture
+
+```mermaid
+flowchart TD
+  Careers[Careers board and journal] --> Web[Next.js routes]
+  Portal[Candidate portal] --> Web
+  Staff[Recruiter and manager workspaces] --> Web
+  Web --> Access[Session and role checks]
+  Access --> Store[Store interface]
+  Store --> Demo[In-memory demo]
+  Store --> DB[Supabase PostgreSQL]
+  Store --> Files[Private résumé storage]
+  Web --> Notify[Email or webhook delivery]
+```
+
+### Hiring data
+
+```mermaid
+erDiagram
+  JOBS ||--o| JOB_MANAGERS : assigns
+  JOBS ||--o{ APPLICATIONS : receives
+  APPLICATIONS ||--o{ SCORECARDS : collects
+  APPLICATIONS ||--o{ APPLICATION_EVENTS : displays
+  APPLICATIONS ||--o{ APPLICATION_AUDIT : records
+```
+
+A recruiter save checks the row version read during the request. The database commits the edit, audit entries and candidate events together. If a withdrawal wins the race, the edit fails and the recruiter must refresh. Submission and scorecard logs still use separate writes.
+
 
 | Layer | Choice |
 | --- | --- |
@@ -280,7 +315,7 @@ Other protections:
 | `npm run lint` | Run ESLint |
 | `npm test` | Run the Vitest suite (config, candidate sign-in, access control, CSRF and rate limits, ATS workflows, screening insights) |
 
-The suite runs against the in-memory demo store, so it needs no database or network. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build` on every push and pull request.
+Vitest uses the in-memory store. CI also runs lint, TypeScript, a production build and a separate transaction test against disposable PostgreSQL on pull requests and pushes to main.
 
 ## API
 

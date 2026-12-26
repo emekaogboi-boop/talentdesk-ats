@@ -5,6 +5,9 @@ on:
       - "scripts/screenshots.mjs"
       - "scripts/hiring-flow.mjs"
       - "lib/store.ts"
+      - "app/globals.css"
+      - "components/portal/**"
+      - "components/theme-toggle.tsx"
       - "components/admin/**"
       - "components/journal*.tsx"
       - "app/journal/**"
@@ -34,13 +37,6 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/ >/dev/null
           USE_SYSTEM_CHROME=1 node scripts/screenshots.mjs
           node scripts/hiring-flow.mjs
-          node --input-type=module <<'JS'
-          import sharp from "sharp";
-          for (const name of ["careers-board","recruiter-dashboard","hiring-manager","candidate-portal","stage-board","journal"]) {
-            const proof = await sharp("docs/screenshots/" + name + ".png").resize(1080).jpeg({quality:78}).toBuffer();
-            for (const chunk of proof.toString("base64").match(/.{1,3000}/g)) console.log("DEMO_PROOF", name, chunk);
-          }
-          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
