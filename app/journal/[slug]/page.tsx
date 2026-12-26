@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArticleMeta } from "@/components/journal";
+import { ArticleCard, ArticleMeta } from "@/components/journal";
 import { SiteFooter } from "@/components/careers-sections";
 import { SiteHeader } from "@/components/site-header";
 import { Spinner } from "@/components/ui";
@@ -69,6 +69,9 @@ async function ArticleContent({ params }: ArticlePageProps) {
   const article = getArticle((await params).slug);
   if (!article) notFound();
 
+  const people = new Set(["Interviewing", "Compensation", "Candidate communication", "Onboarding"]);
+  const topic = new Map(ARTICLES.map((item) => [item.slug, people.has(item.category)]));
+  const related = ARTICLES.filter((item) => item.slug !== article.slug && topic.get(item.slug) === topic.get(article.slug)).slice(0, 2);
   const { newer, older } = getSiblings(article.slug);
 
   return (
@@ -122,6 +125,12 @@ async function ArticleContent({ params }: ArticlePageProps) {
         </aside>
       </article>
 
+      <section className="mx-auto mb-10 max-w-3xl px-4 sm:px-6">
+        <h2 className="mb-4 font-display text-2xl text-ink">Related stories</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {related.map((item) => <ArticleCard key={item.slug} article={item} />)}
+        </div>
+      </section>
       {(newer || older) && (
         <nav aria-label="More dispatches" className="mx-auto w-full max-w-3xl px-4 pb-20 sm:px-6">
           <div className="grid gap-4 sm:grid-cols-2">

@@ -96,6 +96,7 @@ function SortHeader({
 export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged }: Props) {
   const adminFetch = useAdminFetch();
 
+  const [board, setBoard] = useState(false);
   const [rows, setRows] = useState<ApplicationWithJob[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -204,7 +205,9 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
   }
 
   async function changeStatus(row: ApplicationWithJob, status: ApplicationStatus) {
-    if (status === row.status) return;
+    if (status === row.status || row.status === "withdrawn" || pendingIds.has(row.id)) return;
+    if (["hired", "withdrawn", "rejected", "offer_sent"].includes(status) &&
+        !window.confirm("Move " + row.full_name + " to " + APPLICATION_STATUS_LABELS[status] + "?")) return;
     // Booking details come with the stage, so it only changes once the interview form is saved.
     if (status === "interview_scheduled") {
       setScheduling(row);
@@ -385,6 +388,11 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
         </div>
       )}
 
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" aria-pressed={!board} onClick={() => setBoard(false)}>Table</Button>
+        <Button size="sm" variant="ghost" aria-pressed={board} onClick={() => setBoard(true)}>Stage board</Button>
+        {board && <p className="text-xs text-muted">Current page only. Drag a card or choose a stage below its name.</p>}
+      </div>
       {rowError && (
         <div className="mb-4">
           <ErrorAlert message={rowError} />
@@ -403,6 +411,36 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
         />
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
+          {board ? (
+            <div className="flex gap-3 overflow-x-auto bg-alt p-3" aria-label="Hiring stages">
+              {APPLICATION_STATUSES.map((stage) => {
+                const members = rows.filter((row) => row.status === stage);
+                return (
+                  <section key={stage} className="min-h-48 w-64 shrink-0 rounded-xl border border-line p-3 hover:border-focus"
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const id = event.dataTransfer.getData("application/x-talentdesk");
+                      const row = rows.find((item) => item.id === id);
+                      if (row) void changeStatus(row, stage);
+                    }}>
+                    <h3 className="flex justify-between text-sm font-semibold text-ink">{APPLICATION_STATUS_LABELS[stage]} <span>{members.length}</span></h3>
+                    {members.map((row) => (
+                      <div key={row.id} className="mt-3 space-y-3 rounded-lg border border-line bg-surface p-3 shadow-card"
+                        draggable={row.status !== "withdrawn" && !pendingIds.has(row.id)}
+                        onDragStart={(event) => event.dataTransfer.setData("application/x-talentdesk", row.id)}>
+                        <button className="block break-words text-left text-sm font-semibold text-link hover:underline" onClick={() => setOpenRow(row)}>{row.full_name}</button>
+                        <p className="text-xs text-muted">{row.job.title}</p>
+                        <StatusSelect value={row.status} disabled={pendingIds.has(row.id) || row.status === "withdrawn"}
+                          options={APPLICATION_STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABELS[s] }))}
+                          ariaLabel={"Move " + row.full_name} onChange={(value) => void changeStatus(row, value as ApplicationStatus)} />
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-alt text-xs uppercase tracking-wide text-muted">
@@ -500,7 +538,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
                       <td className="px-4 py-3 align-top">
                         <StatusSelect
                           value={row.status}
-                          disabled={pendingIds.has(row.id)}
+                          disabled={pendingIds.has(row.id) || row.status === "withdrawn"}
                           onChange={(next) => void changeStatus(row, next as ApplicationStatus)}
                           ariaLabel={`Status for ${row.full_name}`}
                           options={APPLICATION_STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABELS[s] }))}
@@ -512,6 +550,7 @@ export function ApplicantsPipeline({ jobs, queue, onQueueChange, onStatusChanged
               </tbody>
             </table>
           </div>
+          )}
 
           <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm text-muted">
             <span>

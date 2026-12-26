@@ -19,6 +19,13 @@ Run `npm ci` and `npm run dev` with no environment variables. Open [localhost:30
 
 The company stories and demo profiles are fictional. Use sample information when exploring the app.
 
+## Recruiter tools
+
+- **Applicants → Stage board** groups the current filtered page. Drag cards or choose a stage by keyboard or touch. Scheduling opens the interview form. Withdrawn applications stay locked.
+- **Calendar** displays interview dates in the browser's local time. Open a candidate to reschedule. **Alerts** lists pending reviews, feedback and offers. Use Refresh to reload the queue.
+- **Analytics** filters open role cards by department. The conversion funnel and totals remain company-wide.
+- **Journal** searches full article text, authors and topics. Use the topic selector to narrow the results.
+
 ## Product tour
 
 | Careers board | Recruiter dashboard |
@@ -27,7 +34,7 @@ The company stories and demo profiles are fictional. Use sample information when
 | **Hiring manager workspace** | **Candidate portal** |
 | [![Score an application](docs/screenshots/hiring-manager.png)](docs/screenshots/hiring-manager.png) | [![Track an application](docs/screenshots/candidate-portal.png)](docs/screenshots/candidate-portal.png) |
 
-To refresh the gallery, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article and a mobile preview using a fresh Chromium session for each page.
+To refresh the gallery, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article a mobile preview and the hiring board using a fresh Chromium session for each page.
 
 ```sh
 npm install --no-save --package-lock=false playwright@1.56.1

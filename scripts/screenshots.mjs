@@ -26,6 +26,27 @@ async function capture(name, path, ready, login, mobile = false) {
       animations: "disabled",
       fullPage: name === "article",
     });
+    if (name === "journal-mobile") {
+      await page.getByRole("searchbox", {name:"Search articles"}).fill("zzznomatches");
+      await page.getByText(/No matches. Try/).waitFor();
+      await page.getByRole("button", {name:"Reset", exact:true}).click();
+      await page.getByLabel("Article category").selectOption({label:"Compensation"});
+      await page.getByText("1 story", {exact:true}).waitFor();
+    }
+    if (name === "article") await page.getByRole("heading", {name:"Related stories"}).waitFor();
+    if (name === "recruiter-dashboard") {
+      const nav = page.getByRole("navigation", {name:"Admin sections"});
+      for (const [label, heading] of [["Calendar","Interview calendar"],["Alerts","Notification centre"],["Analytics","Recruitment analytics"]]) {
+        await nav.getByRole("button", {name:label}).click();
+        await page.getByRole("heading", {name:heading}).waitFor();
+        if (label === "Calendar") await page.getByLabel("Next month").click();
+        if (label === "Analytics") await page.getByLabel("Filter open roles").selectOption({index:1});
+      }
+      await nav.getByRole("button", {name:/Applicants/}).click();
+      await page.getByRole("button", {name:"Stage board"}).click();
+      await page.getByLabel("Hiring stages").waitFor();
+      await page.screenshot({path:"docs/screenshots/stage-board.png",animations:"disabled"});
+    }
   } finally {
     await context.close();
   }

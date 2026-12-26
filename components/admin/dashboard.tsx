@@ -1,6 +1,7 @@
 "use client";
 
-import { BarChart3, Briefcase, CalendarCheck, LogOut, UsersRound, type LucideIcon } from "lucide-react";
+import { Planner } from "./planner";
+import { Bell, BarChart3, Briefcase, CalendarCheck, LogOut, UsersRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -22,11 +23,13 @@ import { ApplicantsPipeline } from "./applicants-pipeline";
 import { JobsManager } from "./jobs-manager";
 import { useAdminFetch } from "./use-admin-fetch";
 
-type Tab = "jobs" | "applicants" | "analytics";
+type Tab = "calendar" | "alerts" | "jobs" | "applicants" | "analytics";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "jobs", label: "Jobs", icon: Briefcase },
   { id: "applicants", label: "Applicants", icon: UsersRound },
+  { id: "calendar", label: "Calendar", icon: CalendarCheck },
+  { id: "alerts", label: "Alerts", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
@@ -152,7 +155,7 @@ export function AdminDashboard({ staffName }: { staffName: string }) {
           </Button>
         </div>
 
-        <nav aria-label="Admin sections" className="flex gap-1 px-3 pb-2 md:flex-1 md:flex-col md:pb-0">
+        <nav aria-label="Admin sections" className="flex flex-wrap gap-1 px-3 pb-2 md:flex-1 md:flex-col md:pb-0">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -207,7 +210,8 @@ export function AdminDashboard({ staffName }: { staffName: string }) {
             ) : tab === "applicants" ? (
               <ApplicantsPipeline jobs={jobs} queue={queue} onQueueChange={setQueue} onStatusChanged={loadStats} />
             ) : (
-              <AnalyticsPanel />
+              tab === "analytics" ? <AnalyticsPanel /> :
+                <Planner key={tab} alerts={tab === "alerts"} jobs={jobs} onChange={loadStats} />
             )}
           </div>
         </div>

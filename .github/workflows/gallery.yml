@@ -5,6 +5,9 @@ on:
       - "scripts/screenshots.mjs"
       - "scripts/hiring-flow.mjs"
       - "lib/store.ts"
+      - "components/admin/**"
+      - "components/journal*.tsx"
+      - "app/journal/**"
       - "app/api/applications/**"
       - ".github/workflows/gallery.yml"
 permissions:

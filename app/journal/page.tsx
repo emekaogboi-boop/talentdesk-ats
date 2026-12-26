@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { ArticleCard } from "@/components/journal";
+import { JournalBrowser } from "@/components/journal-browser";
 import { SiteFooter } from "@/components/careers-sections";
 import { SiteHeader } from "@/components/site-header";
-import { ARTICLES } from "@/lib/articles";
 
 export const metadata: Metadata = {
   title: "From the Desk · TalentDesk Journal",
@@ -10,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function JournalPage() {
-  const [lead, ...rest] = ARTICLES;
+
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-canvas">
@@ -29,13 +28,7 @@ export default function JournalPage() {
           <div className="brass-rule mt-10" aria-hidden />
         </div>
         <div className="mx-auto w-full max-w-6xl px-4 pb-20 pt-6 sm:px-6">
-          <ArticleCard article={lead} featured />
-          <h2 className="mt-14 font-display text-3xl text-ink">More stories</h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {rest.map((article) => (
-              <ArticleCard key={article.slug} article={article} />
-            ))}
-          </div>
+          <JournalBrowser />
         </div>
       </main>
       <SiteFooter />
