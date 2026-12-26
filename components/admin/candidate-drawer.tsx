@@ -185,7 +185,7 @@ export function CandidateDrawer({ applicationId, defaultInterviewer, onClose, on
             </a>
             <StatusSelect
               value={app.status}
-              disabled={changingStage}
+              disabled={changingStage || app.status === "withdrawn"}
               onChange={(next) => void changeStage(next as ApplicationStatus)}
               ariaLabel={`Stage for ${app.full_name}`}
               options={APPLICATION_STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABELS[s] }))}
@@ -194,7 +194,7 @@ export function CandidateDrawer({ applicationId, defaultInterviewer, onClose, on
 
           <div className="flex flex-wrap gap-1.5">
             {app.resume_path && (
-              <span className="inline-flex items-center overflow-hidden rounded-full bg-info-bg text-xs font-medium text-link ring-1 ring-inset ring-info/25">
+              <span className="inline-flex flex-wrap items-center overflow-hidden rounded-xl bg-info-bg text-xs font-medium text-link ring-1 ring-inset ring-info/25">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5">
                   <FileText className="size-3" aria-hidden />
                   <span className="max-w-[10rem] truncate" title={app.resume_filename ?? "resume.pdf"}>
@@ -202,15 +202,15 @@ export function CandidateDrawer({ applicationId, defaultInterviewer, onClose, on
                   </span>
                   {app.resume_size !== null && <span className="text-brass-text">({formatFileSize(app.resume_size)})</span>}
                 </span>
-                <a
+                {app.resume_path.toLowerCase().endsWith(".pdf") && <a
                   href={`/api/applications/${app.id}/resume`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Preview resume for ${app.full_name}`}
                   className="border-l border-info/20 px-2 py-0.5 hover:bg-info-bg"
                 >
-                  Preview
-                </a>
+                  Preview PDF
+                </a>}
                 <a
                   href={`/api/applications/${app.id}/resume?download=1`}
                   aria-label={`Download resume for ${app.full_name}`}

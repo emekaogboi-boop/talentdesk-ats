@@ -68,7 +68,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
             aria-label={label}
             title={label}
             onClick={() => applyPreference(value)}
-            className={`flex size-7 items-center justify-center rounded-full transition-colors ${
+            className={`flex size-10 sm:size-8 items-center justify-center rounded-full transition-colors ${
               selected ? "bg-strong text-on-strong" : "text-muted hover:text-ink"
             }`}
           >

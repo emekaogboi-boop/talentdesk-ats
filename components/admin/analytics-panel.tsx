@@ -126,6 +126,7 @@ function RoleCard({ role }: { role: RoleProgress }) {
 
 export function AnalyticsPanel() {
   const adminFetch = useAdminFetch();
+  const [department, setDepartment] = useState("");
   const [data, setData] = useState<RecruitmentAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,11 +177,19 @@ export function AnalyticsPanel() {
 
       <div>
         <h3 className="mb-2 text-sm font-semibold text-ink">Open role progress</h3>
+        <label className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
+          Filter open roles
+          <select className="rounded-lg border border-line bg-surface p-2 text-ink" value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <option value="">All departments</option>
+            {[...new Set(data.roles.map((role) => role.department))].sort().map((name) => <option key={name}>{name}</option>)}
+          </select>
+          <span aria-live="polite">{data.roles.filter((role) => !department || role.department === department).length} open roles</span>
+        </label>
         {data.roles.length === 0 ? (
           <p className="text-sm text-muted">No open roles.</p>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
-            {data.roles.map((role) => (
+            {data.roles.filter((role) => !department || role.department === department).map((role) => (
               <RoleCard key={role.job_id} role={role} />
             ))}
           </ul>

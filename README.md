@@ -1,33 +1,63 @@
-# TalentDesk
+<img src="app/icon.svg" alt="" width="52" />
 
-TalentDesk is a small applicant tracking system. Candidates browse open roles and apply from a public careers page. Recruiters sign in to an admin dashboard, manage job postings, and move applicants through a hiring pipeline.
+# TalentDesk ATS
 
-## Engineering Highlights
+TalentDesk tracks applications from submission to a hiring decision. Recruiters manage the pipeline, managers review assigned candidates, and applicants see a timeline without internal notes.
 
-- **Role-based access control** across three roles (recruiter, hiring manager, candidate) with strict field-level isolation. Each role only receives the fields it is allowed to see.
-- **Security hardening:** fail-closed production config, magic-byte PDF/DOCX validation, HMAC-hashed OTPs with atomic attempt limits, anti-enumeration on duplicate applications, CSRF origin checks, and CSV formula escaping.
-- **Dual-mode Store abstraction:** Supabase PostgreSQL with Row-Level Security, or a zero-config in-memory demo mode. Backed by Vitest tests and GitHub Actions CI.
+**Next.js · TypeScript · PostgreSQL / Supabase · Tailwind CSS · Vitest**
 
-## Screenshots
+[Run locally](#local-setup) · [Architecture](#architecture) · [Screening logic](#screening-insights) · [API](#api)
 
-### Public Careers Board
-![Public Careers Board](docs/screenshots/careers-board.png)
+## Try the hiring workflow
 
-### Recruiter Dashboard
-![Recruiter Dashboard](docs/screenshots/recruiter-dashboard.png)
+The portfolio preview for this branch uses sample data. A Vercel preview build generates server-only session keys. Supabase, SMTP and outbound webhooks are disabled in that sandbox. State is in memory and can reset between requests. Production retains its existing configuration.
 
-### Hiring Manager Workspace
-![Hiring Manager Workspace](docs/screenshots/hiring-manager.png)
+Run `npm ci` and `npm run dev` with no environment variables. Open [localhost:3000](http://localhost:3000) to use the in-memory sample data. Restarting the server resets the demo.
 
-### Candidate Portal
-![Candidate Portal](docs/screenshots/candidate-portal.png)
+1. **Apply** — Browse the careers board, open a role and submit a sample application. Visit [the journal](http://localhost:3000/journal) for illustrated stories about interviews, engineering and pay.
+2. **Review** — Choose the demo recruiter at [staff login](http://localhost:3000/login). Select **Take a tour** to visit all five workspaces. Open an application and compare the screening summary with the submitted evidence.
+3. **Score** — Switch to the demo hiring manager at staff login. Open an assigned role and submit feedback.
+4. **Check the candidate view** — Open [the portal](http://localhost:3000/portal) as Maya Chen. Compare her application timeline with the staff view.
+
+The company stories and demo profiles are fictional. Use sample information when exploring the app.
+
+## Recruiter tools
+
+- **Applicants → Stage board** groups the current filtered page. Drag cards or choose a stage by keyboard or touch. Scheduling opens the interview form. Withdrawn applications stay locked.
+- **Calendar** displays interview dates in the browser's local time. Open a candidate to reschedule. **Alerts** lists pending reviews, feedback and offers. Use Refresh to reload the queue.
+- **Analytics** filters open role cards by department. The conversion funnel and totals remain company-wide.
+- **Journal** searches full article text, authors and topics. Use the topic selector to narrow the results.
+
+## Product tour
+
+| Careers board | Recruiter dashboard |
+| --- | --- |
+| [![Search open roles](docs/screenshots/careers-board.jpg)](docs/screenshots/careers-board.jpg) | [![Review applicants](docs/screenshots/recruiter-dashboard.jpg)](docs/screenshots/recruiter-dashboard.jpg) |
+| **Hiring manager workspace** | **Candidate portal** |
+| [![Score an application](docs/screenshots/hiring-manager.jpg)](docs/screenshots/hiring-manager.jpg) | [![Track an application](docs/screenshots/candidate-portal.jpg)](docs/screenshots/candidate-portal.jpg) |
+
+| **Stage board** | **Journal** |
+| --- | --- |
+| [![Group candidates by stage](docs/screenshots/stage-board.jpg)](docs/screenshots/stage-board.jpg) | [![Browse the journal](docs/screenshots/journal.jpg)](docs/screenshots/journal.jpg) |
+
+To capture full-resolution PNGs for review, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article, a mobile preview and the hiring board using a fresh Chromium session for each page.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.56.1 @axe-core/playwright@4.10.2
+npx playwright install chromium
+node scripts/screenshots.mjs
+```
+
+### Browser checks
+
+The gallery workflow uses a fresh demo session for each view. It checks the five-step tour, the mobile theme switcher, article filters and recruiter navigation. Search the workflow logs for `REVIEW` to see automated accessibility findings, document overflow and navigation load times. These measurements use the local development server and do not estimate production speed. The screenshots above are compressed copies of the desktop captures.
 
 ## What it does
 
 **Candidates**
 - Browse open roles from a Midnight Navy landing page. The search pill (role and location) and the sticky filter sidebar (department, work mode, employment type) narrow the list together; active filters show as removable pills with a **Clear all** link. Roles published in the last 14 days get the brass top accent and a NEW tag.
 - Read the full role (summary, description, requirements, salary range).
-- Apply with a name, email, an optional PDF resume (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
+- Apply with a name, email, an optional résumé (drag and drop, up to 5 MB), LinkedIn and GitHub / portfolio links, and a cover note.
 - Check the review stage of your applications at `/status`. Verify the email you applied with using a one-time code; the page then shows only role titles, stages and dates.
 - Sign in to the candidate portal at `/portal` with a one-time code sent to the email you applied with. It shows each application with a simplified status, the next expected step, a communication history, and a **Withdraw application** button (`PATCH /api/applications/[id]` with `{"status":"withdrawn"}`). The **My Profile** tab stores reusable contact details, a skills summary, and communication/privacy preferences. Internal statuses and recruiter notes are never sent to the portal: `lib/candidate-portal.ts` is the single place that maps them to candidate-facing wording.
 
@@ -51,7 +81,7 @@ Internal stages map to the simplified candidate labels in one place, `lib/candid
 
 ## Screening insights
 
-`lib/screening-insights.ts` turns a job's requirements and a candidate's submitted application into a decision-support summary for the recruiter drawer and the hiring manager workspace. It is plain TypeScript: no AI model, no external service and no network call. The same input always gives the same output.
+`lib/screening-insights.ts` turns a job's requirements and a candidate's submitted application into a decision-support summary for the recruiter drawer and the hiring manager workspace. The TypeScript matcher runs locally and returns the same result for identical inputs. Reviewers can check each match against the original text.
 
 - **Role alignment.** Each requirement is reduced to its meaningful words (aliases such as `js` and `nodejs` are normalised). It is *evidenced* when the application's skills, cover note or work setup text contains them, *partly evidenced* when only some appear, and *not found* when none do. Each item lists the words found and not found, plus up to two excerpts copied verbatim from the application. Requirements that mention years get a note that the application can't confirm them.
 - **Interview prompts.** For requirements that are missing, can't be compared or only partly covered, it picks questions from `lib/interview-questions.ts` (matched to the Technical, Communication or Problem Solving criterion) and adds a follow-up naming the gap.
@@ -67,11 +97,37 @@ The public pages, candidate portal, recruiter dashboard and manager workspace sh
 - **Colour.** Semantic tokens live in `app/globals.css` as CSS variables and are exposed to Tailwind through `@theme` (`bg-canvas`, `bg-surface`, `border-line`, `text-ink`, `text-muted`, `bg-cta`, `text-success`, and so on). Light mode uses Ivory, Pure White, Parchment and Stone with Midnight Navy, Burgundy and Antique Brass accents. Midnight dark mode swaps in navy surfaces, ivory text and a Brass call to action.
 - **Theme toggle.** Light, System and Midnight, in the site header, the recruiter sidebar and the manager header. The choice is saved in `localStorage` (`talentdesk-theme`) and applied before first paint; System follows `prefers-color-scheme`.
 - **States.** Lists and panels show shimmer skeletons while loading, dashed empty states and inline error alerts with a retry, and every control has a visible focus ring. Animations respect `prefers-reduced-motion`.
-- The "Trusted by hiring teams at" names on the landing page are placeholder text in `components/landing-hero.tsx`; replace them with real employers or remove them.
 
 Jobs are never hard-deleted. "Delete" closes the role and keeps its applicants for your records.
 
 ## Architecture
+
+```mermaid
+flowchart TD
+  Careers[Careers board and journal] --> Web[Next.js routes]
+  Portal[Candidate portal] --> Web
+  Staff[Recruiter and manager workspaces] --> Web
+  Web --> Access[Session and role checks]
+  Access --> Store[Store interface]
+  Store --> Demo[In-memory demo]
+  Store --> DB[Supabase PostgreSQL]
+  Store --> Files[Private résumé storage]
+  Web --> Notify[Email or webhook delivery]
+```
+
+### Hiring data
+
+```mermaid
+erDiagram
+  JOBS ||--o| JOB_MANAGERS : assigns
+  JOBS ||--o{ APPLICATIONS : receives
+  APPLICATIONS ||--o{ SCORECARDS : collects
+  APPLICATIONS ||--o{ APPLICATION_EVENTS : displays
+  APPLICATIONS ||--o{ APPLICATION_AUDIT : records
+```
+
+A recruiter save checks the row version read during the request. The database commits the edit, audit entries and candidate events together. If a withdrawal wins the race, the edit fails and the recruiter must refresh. Submission and scorecard logs still use separate writes.
+
 
 | Layer | Choice |
 | --- | --- |
@@ -123,7 +179,7 @@ The rate limiter keeps counters in process memory. On a multi-instance deploymen
 You need Node.js 20.9 or newer.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -219,6 +275,10 @@ Other protections:
 
 ### Use Supabase
 
+**Upgrade order** — Apply the updated `supabase/schema.sql` before deploying this server. It installs `apply_hiring_change` for the service role. Recruiter edits and candidate withdrawals now save history and timeline entries in the same transaction. On a conflict refresh the application before retrying. A withdrawn application cannot be reopened through this workflow.
+
+`tests/hiring.sql` creates stub roles and schemas for CI. Only run it in an empty disposable PostgreSQL instance, never in your Supabase project.
+
 1. Create a Supabase project.
 2. Open the SQL editor and run [supabase/schema.sql](supabase/schema.sql). It is safe to re-run.
 3. Copy `.env.example` to `.env.local` and fill in your project values:
@@ -257,7 +317,7 @@ Other protections:
 | `npm run lint` | Run ESLint |
 | `npm test` | Run the Vitest suite (config, candidate sign-in, access control, CSRF and rate limits, ATS workflows, screening insights) |
 
-The suite runs against the in-memory demo store, so it needs no database or network. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build` on every push and pull request.
+Vitest uses the in-memory store. CI also runs lint, TypeScript, a production build and a separate transaction test against disposable PostgreSQL on pull requests and pushes to main.
 
 ## API
 

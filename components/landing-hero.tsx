@@ -5,8 +5,6 @@ import type { FormEvent } from "react";
 import { useCareersSearch } from "./careers-search";
 import { Hero } from "./hero";
 
-const EMPLOYERS = ["Northwind & Co.", "Halden Health", "Meridian Labs", "Kestrel Freight", "Alder Foundry"];
-
 export function LandingHero() {
   const { filters, update } = useCareersSearch();
 
@@ -21,11 +19,10 @@ export function LandingHero() {
         Careers at TalentDesk
       </p>
       <h1 className="mt-5 max-w-3xl font-display text-5xl font-medium leading-[1.05] tracking-tight text-white sm:text-6xl">
-        Work <span className="brass-foil">worth showing up</span> for.
+        Find your <span className="brass-foil">next role.</span>
       </h1>
       <p className="mt-5 max-w-xl text-base leading-7 text-white/75 sm:text-lg">
-        A small, remote-friendly team with high standards and clear expectations. Find a role and apply in a few
-        minutes.
+        Compare pay, location and working arrangements before you apply.
       </p>
 
       <form
@@ -72,16 +69,6 @@ export function LandingHero() {
         </button>
       </form>
 
-      <div className="mt-12">
-        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-champagne/70">
-          Trusted by hiring teams at
-        </p>
-        <ul className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 font-display text-lg italic text-champagne/80">
-          {EMPLOYERS.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ul>
-      </div>
     </Hero>
   );
 }

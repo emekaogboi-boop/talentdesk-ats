@@ -1,3 +1,4 @@
+import { portfolioPreview } from "@/lib/preview-demo";
 import type { Metadata } from "next";
 import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -38,7 +39,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="flex min-h-full w-full flex-col overflow-x-hidden bg-canvas text-ink">{children}</body>
+      <body className="flex min-h-full w-full flex-col overflow-x-hidden bg-canvas text-ink">
+        {portfolioPreview && <aside className="bg-info-bg px-4 py-2 text-center text-sm text-info">Demo workspace · Fictional data only. Changes may reset. Please use sample details.</aside>}
+        {children}
+      </body>
     </html>
   );
 }

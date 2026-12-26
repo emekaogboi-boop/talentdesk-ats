@@ -7,7 +7,6 @@ import {
   FaqSection,
   ProcessSection,
   SiteFooter,
-  TestimonialsSection,
 } from "@/components/careers-sections";
 import { LandingHero } from "@/components/landing-hero";
 import { SiteHeader } from "@/components/site-header";
@@ -23,7 +22,6 @@ export default function CareersPage() {
             <CareersBoard />
           </div>
           <CultureSection />
-          <TestimonialsSection />
           <BenefitsSection />
           <ProcessSection />
           <FaqSection />

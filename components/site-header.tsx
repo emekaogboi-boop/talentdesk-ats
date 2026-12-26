@@ -8,9 +8,11 @@ const NAV_LINK =
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-display text-xl font-semibold tracking-tight ${className}`}>
-      <span className="flex size-7 items-center justify-center rounded-md bg-strong text-[10px] text-brass" aria-hidden>
-        ◆
-      </span>
+      <svg className="size-8 rounded-lg ring-1 ring-current/15" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="10" fill="#0b1f3f"/>
+        <path fill="#faf7f0" d="M6 8h22l-4 6h-5v18h-6V14H6z"/>
+        <path fill="#e7bb61" d="M22 26a6 6 0 0 0 5-9l4-5a12 12 0 0 1-9 20z"/>
+      </svg>
       TalentDesk
     </span>
   );

@@ -47,10 +47,10 @@ function formatDateTimeWithZone(iso: string): string {
 
 function InterviewCard({ interview }: { interview: CandidateInterview }) {
   return (
-    <dl className="mt-3 space-y-2 border-t border-info/10 pt-3 text-sm">
+    <div className="mt-3 space-y-2 border-t border-info/10 pt-3 text-sm">
       <div className="flex items-start gap-2">
         <CalendarClock className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
-        <div>
+        <dl>
           <dt className="sr-only">Interview time</dt>
           <dd className="font-medium text-ink">
             <time dateTime={interview.scheduled_at} suppressHydrationWarning>
@@ -59,12 +59,12 @@ function InterviewCard({ interview }: { interview: CandidateInterview }) {
           </dd>
           <dt className="sr-only">Interview format</dt>
           <dd className="text-muted">{INTERVIEW_FORMAT_LABELS[interview.format]}</dd>
-        </div>
+        </dl>
       </div>
       {interview.meeting_link && (
         <div className="flex items-start gap-2">
           <Video className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
-          <div>
+          <dl>
             <dt className="sr-only">Meeting link</dt>
             <dd>
               <a
@@ -76,19 +76,19 @@ function InterviewCard({ interview }: { interview: CandidateInterview }) {
                 Join the meeting
               </a>
             </dd>
-          </div>
+          </dl>
         </div>
       )}
       {interview.notes && (
         <div className="flex items-start gap-2">
           <StickyNote className="mt-0.5 size-4 shrink-0 text-link" aria-hidden />
-          <div>
+          <dl>
             <dt className="sr-only">Notes from the team</dt>
             <dd className="whitespace-pre-line break-words text-ink">{interview.notes}</dd>
-          </div>
+          </dl>
         </div>
       )}
-    </dl>
+    </div>
   );
 }
 

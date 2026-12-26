@@ -550,4 +550,48 @@ grant all privileges on all tables in schema public to service_role;
 grant all privileges on all sequences in schema public to service_role;
 grant all privileges on all functions in schema public to service_role;
 
+-- Apply the stage, interview, history and candidate timeline as one transaction.
+create or replace function public.apply_hiring_change(
+  p_id uuid, p_version timestamptz, p_patch jsonb, p_actor text,
+  p_email text, p_audit jsonb, p_events jsonb
+) returns jsonb language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  old_row applications%rowtype;
+  changed applications%rowtype;
+  result jsonb;
+begin
+  select * into old_row from applications where id = p_id for update;
+  if not found or old_row.updated_at is distinct from p_version then return null; end if;
+  if p_email is not null and (old_row.email <> p_email or p_patch <> '{"status":"withdrawn"}'::jsonb)
+    then return null; end if;
+  if old_row.status = 'withdrawn' and (p_patch ? 'interview_at' or
+      coalesce(p_patch->>'status', old_row.status) <> 'withdrawn') then return null; end if;
+
+  changed := jsonb_populate_record(old_row, p_patch);
+  update applications set status = changed.status, admin_notes = changed.admin_notes,
+    interview_at = changed.interview_at, interview_format = changed.interview_format,
+    interviewer_email = changed.interviewer_email, interview_link = changed.interview_link,
+    interview_notes = changed.interview_notes
+    where id = p_id returning * into changed;
+
+  insert into application_audit(application_id, action, actor_name, actor_role, from_status, to_status, detail)
+    select p_id, a.action, p_actor, case when p_email is null then 'recruiter' else 'candidate' end,
+      case when a.action in ('stage_changed','candidate_withdrew') then old_row.status end,
+      case when a.action in ('stage_changed','candidate_withdrew') then changed.status end, a.detail
+    from jsonb_to_recordset(p_audit) as a(action text, detail text);
+  if not found then raise exception 'Missing audit record'; end if;
+
+  insert into application_events(application_id, kind, title, body)
+    select p_id, e.kind, e.title, e.body
+    from jsonb_to_recordset(p_events) as e(kind text, title text, body text);
+  select to_jsonb(changed) || jsonb_build_object('job', to_jsonb(j)) into result
+    from (select id, slug, title, department, requirements from jobs where id = changed.job_id) j;
+  return result;
+end;
+$$;
+revoke all on function public.apply_hiring_change(uuid,timestamptz,jsonb,text,text,jsonb,jsonb)
+  from public, anon, authenticated;
+grant execute on function public.apply_hiring_change(uuid,timestamptz,jsonb,text,text,jsonb,jsonb)
+  to service_role;
+
 commit;
