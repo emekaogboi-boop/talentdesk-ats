@@ -27,7 +27,7 @@ The company stories and demo profiles are fictional. Use sample information when
 | **Hiring manager workspace** | **Candidate portal** |
 | [![Score an application](docs/screenshots/hiring-manager.png)](docs/screenshots/hiring-manager.png) | [![Track an application](docs/screenshots/candidate-portal.png)](docs/screenshots/candidate-portal.png) |
 
-To refresh the gallery, start the local demo with `npm run dev -- --webpack` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article and a mobile preview using a fresh Chromium session for each page.
+To refresh the gallery, start the local demo with `npm run dev` in a clean checkout. In another terminal run the following commands. The script captures the four views above, the journal, a full article and a mobile preview using a fresh Chromium session for each page.
 
 ```sh
 npm install --no-save --package-lock=false playwright@1.56.1

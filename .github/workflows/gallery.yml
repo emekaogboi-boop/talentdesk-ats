@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir preview
           mv docs/screenshots preview/original
-          npm run dev -- --webpack --hostname 127.0.0.1 &
+          npm run dev -- --hostname 127.0.0.1 &
           curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/ >/dev/null
           USE_SYSTEM_CHROME=1 node scripts/screenshots.mjs
       - uses: actions/upload-artifact@v4
