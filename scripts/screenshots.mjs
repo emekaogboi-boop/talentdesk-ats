@@ -6,7 +6,7 @@ await mkdir("docs/screenshots", { recursive: true });
 
 async function capture(name, path, ready, login, mobile = false) {
   const context = await browser.newContext({
-    baseURL: "http://localhost:3000",
+    baseURL: process.env.BASE_URL ?? "http://127.0.0.1:3000",
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1040 },
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -19,6 +19,7 @@ async function capture(name, path, ready, login, mobile = false) {
     if (login) await page.getByRole("button", { name: login }).click();
     await page.getByText(ready).first().waitFor({ timeout: 60000 });
     await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.waitForLoadState('networkidle');
     await page.addStyleTag({ content: "nextjs-portal {display:none!important}" });
     await page.screenshot({
       path: "docs/screenshots/" + name + ".png",
