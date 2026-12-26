@@ -27,12 +27,12 @@
   --cta: #7a1f2b;
   --cta-hover: #5e1620;
   --on-cta: #ffffff;
-  --brass-text: #8e6b22;
+  --brass-text: #755517;
   --focus: #1f4fb5;
 
   --success: #1e6b4f;
   --success-bg: #e6f2ec;
-  --warning: #b45f06;
+  --warning: #904705;
   --warning-bg: #fbeedc;
   --error: #b42318;
   --error-bg: #fbe9e7;
@@ -53,7 +53,7 @@
   --raised: #13254a;
   --line: #1f3359;
   --ink: #f3efe6;
-  --muted: #9aa6bd;
+  --muted: #b4bfd4;
   --fog: #7f8ca6;
   --link: #8fb0f0;
   --strong: #1f4fb5;
@@ -88,7 +88,7 @@
     --raised: #13254a;
     --line: #1f3359;
     --ink: #f3efe6;
-    --muted: #9aa6bd;
+    --muted: #b4bfd4;
     --fog: #7f8ca6;
     --link: #8fb0f0;
     --strong: #1f4fb5;
@@ -271,5 +271,13 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
+  }
+}
+
+@layer base {
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--surface);
   }
 }

@@ -19,11 +19,10 @@ export function LandingHero() {
         Careers at TalentDesk
       </p>
       <h1 className="mt-5 max-w-3xl font-display text-5xl font-medium leading-[1.05] tracking-tight text-white sm:text-6xl">
-        Work <span className="brass-foil">worth showing up</span> for.
+        Find your <span className="brass-foil">next role.</span>
       </h1>
       <p className="mt-5 max-w-xl text-base leading-7 text-white/75 sm:text-lg">
-        A small, remote-friendly team with high standards and clear expectations. Find a role and apply in a few
-        minutes.
+        Compare pay, location and working arrangements before you apply.
       </p>
 
       <form

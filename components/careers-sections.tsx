@@ -85,51 +85,6 @@ export function CultureSection() {
   );
 }
 
-const TESTIMONIALS = [
-  {
-    quote: "I shipped a customer-facing feature in my second week. Nobody made me wait for a sign-off I didn't need.",
-    name: "Tomás Reyes",
-    role: "Backend Engineer",
-  },
-  {
-    quote: "My manager asks what I need and then actually does something about it. That still surprises me.",
-    name: "Amara Okoye",
-    role: "Customer Support Lead",
-  },
-  {
-    quote: "Designers sit in on customer calls here. It shows in what we build.",
-    name: "Hannah Lindqvist",
-    role: "Product Designer",
-  },
-];
-
-export function TestimonialsSection() {
-  return (
-    <Section id="people" tone="white" eyebrow="From the team" title="What people say">
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {TESTIMONIALS.map(({ quote, name, role }) => (
-          <li key={name}>
-            <figure className="flex h-full flex-col justify-between rounded-xl border border-line bg-alt p-5">
-              <blockquote className="text-sm leading-6 text-ink">&ldquo;{quote}&rdquo;</blockquote>
-              <figcaption className="mt-5 flex items-center gap-3">
-                <span
-                  aria-hidden
-                  className="flex size-9 items-center justify-center rounded-full bg-strong text-sm font-semibold text-on-strong"
-                >
-                  {name[0]}
-                </span>
-                <span className="text-sm">
-                  <span className="block font-medium text-ink">{name}</span>
-                  <span className="block text-muted">{role}</span>
-                </span>
-              </figcaption>
-            </figure>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
 
 const BENEFITS = [
   { icon: Laptop, title: "Work from anywhere", text: "Remote-friendly, with a home office stipend." },
@@ -142,7 +97,7 @@ const BENEFITS = [
 
 export function BenefitsSection() {
   return (
-    <Section id="benefits" eyebrow="Perks" title="What you get" intro="The basics, done properly.">
+    <Section id="benefits" eyebrow="Perks" title="Benefits and time off">
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {BENEFITS.map(({ icon, title, text }) => (
           <li key={title} className="flex gap-4 rounded-xl border border-line bg-surface p-5 shadow-card">

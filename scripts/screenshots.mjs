@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 
@@ -26,6 +28,21 @@ async function capture(name, path, ready, login, mobile = false) {
       animations: "disabled",
       fullPage: name === "article",
     });
+    const checkView = async (theme) => {
+      const report = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+      const metrics = await page.evaluate(() => ({
+        nodes: document.querySelectorAll("*").length,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        load: Math.round(performance.getEntriesByType("navigation")[0].loadEventEnd),
+      }));
+      console.log("REVIEW", name, theme, JSON.stringify(metrics), JSON.stringify(report.violations.map(v => [v.id,v.nodes.length,v.nodes[0]?.target])));
+    };
+    if (name !== "article") {
+      await checkView("light");
+      await page.emulateMedia({ colorScheme: "dark" });
+      await checkView("dark");
+      await page.emulateMedia({ colorScheme: "light" });
+    }
     if (name === "journal-mobile") {
       await page.getByRole("searchbox", {name:"Search articles"}).fill("zzznomatches");
       await page.getByText(/No matches. Try/).waitFor();
@@ -35,6 +52,16 @@ async function capture(name, path, ready, login, mobile = false) {
     }
     if (name === "article") await page.getByRole("heading", {name:"Related stories"}).waitFor();
     if (name === "recruiter-dashboard") {
+      await page.getByRole("button", {name:"Take a tour"}).click();
+      for (let step = 1; step <= 5; step++) {
+        await page.getByRole("region", { name:"Recruiter tour" }).getByText(new RegExp(step + " of 5")).waitFor();
+        await page.getByRole("button", {name:step === 5 ? "Finish tour" : "Next step",exact:true}).click();
+      }
+      await page.setViewportSize({width:390,height:844});
+      await page.getByRole("radio", {name:"Midnight theme"}).click();
+      assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+      await page.getByRole("radio", {name:"Light theme"}).click();
+      await page.setViewportSize({width:1440,height:1040});
       const nav = page.getByRole("navigation", {name:"Admin sections"});
       for (const [label, heading] of [["Calendar","Interview calendar"],["Alerts","Notification centre"],["Analytics","Recruitment analytics"]]) {
         await nav.getByRole("button", {name:label}).click();
