@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   gallery:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -20,14 +20,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
       - name: Capture local demo
         run: |
           mkdir preview
           mv docs/screenshots preview/original
           npm run dev -- --webpack --hostname 127.0.0.1 &
           curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/ >/dev/null
-          node scripts/screenshots.mjs
+          USE_SYSTEM_CHROME=1 node scripts/screenshots.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

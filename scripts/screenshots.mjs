@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.USE_SYSTEM_CHROME ? { channel: 'chrome' } : {});
 await mkdir("docs/screenshots", { recursive: true });
 
 async function capture(name, path, ready, login, mobile = false) {
