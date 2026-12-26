@@ -29,15 +29,19 @@ async function capture(name, path, ready, login, mobile = false) {
       fullPage: name === "article",
     });
     const checkView = async (theme) => {
+      await page.evaluate(async () => {
+        document.body.getBoundingClientRect();
+        await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+      });
       const report = await new AxeBuilder({ page }).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
       const metrics = await page.evaluate(() => ({
         nodes: document.querySelectorAll("*").length,
         overflow: document.documentElement.scrollWidth - innerWidth,
         load: Math.round(performance.getEntriesByType("navigation")[0].loadEventEnd),
       }));
-      console.log("REVIEW", name, theme, JSON.stringify(metrics), JSON.stringify(report.violations.map(v => [v.id,v.nodes.length,v.nodes[0]?.target])));
+      console.log("REVIEW", name, theme, JSON.stringify(metrics), JSON.stringify(report.violations.map(v => [v.id,v.nodes.length,v.nodes[0]?.target,v.nodes[0]?.failureSummary])));
     };
-    if (name !== "article") {
+    {
       await checkView("light");
       await page.emulateMedia({ colorScheme: "dark" });
       await checkView("dark");
