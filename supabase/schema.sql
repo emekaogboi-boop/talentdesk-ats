@@ -554,7 +554,7 @@ grant all privileges on all functions in schema public to service_role;
 create or replace function public.apply_hiring_change(
   p_id uuid, p_version timestamptz, p_patch jsonb, p_actor text,
   p_email text, p_audit jsonb, p_events jsonb
-) returns jsonb language plpgsql security invoker set search_path = public, pg_temp as $
+) returns jsonb language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
   old_row applications%rowtype;
   changed applications%rowtype;
@@ -588,7 +588,7 @@ begin
     from (select id, slug, title, department, requirements from jobs where id = changed.job_id) j;
   return result;
 end;
-$;
+$$;
 revoke all on function public.apply_hiring_change(uuid,timestamptz,jsonb,text,text,jsonb,jsonb)
   from public, anon, authenticated;
 grant execute on function public.apply_hiring_change(uuid,timestamptz,jsonb,text,text,jsonb,jsonb)
