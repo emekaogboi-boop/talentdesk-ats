@@ -19,3 +19,21 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
+      - name: Verify production build with temporary demo credentials
+        run: |
+          export TALENTDESK_DEMO_MODE=true
+          export AUTH_SECRET=$(openssl rand -hex 32)
+          export CANDIDATE_SESSION_SECRET=$(openssl rand -hex 32)
+          npm run build
+
+  hiring:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test hiring transactions in disposable PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          mkdir -p /tmp/td-check/{tests,supabase}
+          cp tests/hiring.sql /tmp/td-check/tests/
+          cp supabase/schema.sql /tmp/td-check/supabase/
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -f /tmp/td-check/tests/hiring.sql

@@ -228,6 +228,9 @@ function interviewChange(
 }
 
 function assertInterviewStage(payload: UpdateApplicationPayload, previous: ApplicationStatus) {
+  if (previous === "withdrawn" && (payload.interview || (payload.status && payload.status !== previous))) {
+    throw new StoreError("conflict", "This application has been withdrawn.");
+  }
   if (payload.interview && (payload.status ?? previous) !== "interview_scheduled") {
     throw new StoreError("conflict", INTERVIEW_STAGE_CONFLICT);
   }
@@ -1526,6 +1529,13 @@ function createSupabaseStore(): Store {
       const resumeType = resume ? resumeExtension(resume.filename) : null;
       const resumePath = resume ? `${id}/resume.${resumeType}` : null;
 
+      // Upload first so a storage failure cannot leave a broken application.
+      if (resume && resumePath && resumeType) {
+        const { error } = await db.storage.from(RESUME_BUCKET)
+          .upload(resumePath, resume.bytes, { contentType: RESUME_MIME_TYPES[resumeType], upsert: false });
+        if (error) throw new Error("Résumé upload failed");
+      }
+
       const { error } = await db.from("applications").insert({
         id,
         job_id: payload.job_id,
@@ -1545,17 +1555,19 @@ function createSupabaseStore(): Store {
         github_url: payload.github_url ?? null,
         cover_letter: payload.cover_letter ?? null,
       });
-      if (error) throwDbError(error);
-
-      if (resume && resumePath && resumeType) {
-        const { error: uploadError } = await db.storage
-          .from(RESUME_BUCKET)
-          .upload(resumePath, resume.bytes, { contentType: RESUME_MIME_TYPES[resumeType], upsert: false });
-        if (uploadError) {
-          // Don't leave an application behind that points at a missing file.
-          await db.from("applications").delete().eq("id", id);
-          throw new Error(`Supabase storage error: ${uploadError.message}`);
+      if (error) {
+        // Only compensate definite database rejections. A transport failure may have committed.
+        if (resumePath && /^[0-9A-Z]{5}$/.test(error.code ?? "")) {
+          try {
+            const cleanup = await db.storage.from(RESUME_BUCKET).remove([resumePath]);
+            if (cleanup.error) console.error("Résumé cleanup required", id);
+          } catch {
+            console.error("Résumé cleanup required", id);
+          }
+        } else if (resumePath) {
+          console.error("Verify résumé ownership before cleanup", id);
         }
+        throwDbError(error);
       }
       await addEvent(id, "submitted", "Application submitted", "We've received your application.");
       await addAudit(id, "application_submitted", { actor_name: payload.full_name, actor_role: "candidate" });
@@ -1608,41 +1620,45 @@ function createSupabaseStore(): Store {
     async updateApplication(id, payload, actor) {
       const { data: current, error: readError } = await db
         .from("applications")
-        .select("status, admin_notes")
+        .select("status, admin_notes, updated_at")
         .eq("id", id)
         .maybeSingle();
       if (readError) throwDbError(readError);
-      const previous = current as { status: ApplicationStatus; admin_notes: string | null } | null;
+      const previous = current as { updated_at: string; status: ApplicationStatus; admin_notes: string | null } | null;
       if (!previous) return null;
       assertInterviewStage(payload, previous.status);
 
       const { interview, ...fields } = payload;
-      const { data, error } = await db
-        .from("applications")
-        .update({ ...fields, ...interviewChange(payload, previous.status) })
-        .eq("id", id)
-        .select(APPLICATION_SELECT)
-        .maybeSingle();
-      if (error) throwDbError(error);
-      if (!data) return null;
-
-      const staff = { actor_name: actor.name, actor_role: actor.role };
+      const audit: { action: AuditAction; detail?: string }[] = [];
+      const events: { kind: CandidateEventKind; title: string; body: string | null }[] = [];
       if (payload.status && payload.status !== previous.status) {
-        await addAudit(id, "stage_changed", staff, { from_status: previous.status, to_status: payload.status });
+        audit.push({ action: "stage_changed" });
         if (isCandidateVisibleChange(previous.status, payload.status)) {
-          const { title, body } = statusEventText(payload.status);
-          await addEvent(id, "status", title, body);
+          events.push({ kind: "status", ...statusEventText(payload.status) });
         }
       }
       if (interview) {
-        await addAudit(id, "interview_scheduled", staff, { detail: interviewAuditDetail(interview) });
-        const { title, body } = interviewEventText(interview.format);
-        await addEvent(id, "message", title, body);
+        audit.push({ action: "interview_scheduled", detail: interviewAuditDetail(interview) });
+        events.push({ kind: "message", ...interviewEventText(interview.format) });
       }
       if (payload.admin_notes !== undefined && payload.admin_notes !== previous.admin_notes) {
-        await addAudit(id, "notes_updated", staff, { detail: "Internal notes updated" });
+        audit.push({ action: "notes_updated", detail: "Internal notes updated" });
       }
-      return { application: data as unknown as ApplicationWithJob, previous_status: previous.status };
+      if (!audit.length) {
+        const { data, error } = await db.from("applications").select(APPLICATION_SELECT)
+          .eq("id", id).eq("updated_at", previous.updated_at).maybeSingle();
+        if (error) throwDbError(error);
+        if (!data) throw new StoreError("conflict", "Application changed. Refresh and retry.");
+        return { application: data as unknown as ApplicationWithJob, previous_status: previous.status };
+      }
+      const { data, error } = await db.rpc("apply_hiring_change", {
+        p_id: id, p_version: previous.updated_at, p_actor: actor.name, p_email: null,
+        p_patch: { ...fields, ...interviewChange(payload, previous.status) },
+        p_audit: audit, p_events: events,
+      });
+      if (error) throwDbError(error);
+      if (!data) throw new StoreError("conflict", "Application changed. Refresh and retry.");
+      return { application: data as ApplicationWithJob, previous_status: previous.status };
     },
 
     async getAnalyticsInput() {
@@ -1820,34 +1836,20 @@ function createSupabaseStore(): Store {
     },
 
     async withdrawApplication(id, email) {
-      const { data, error } = await db
-        .from("applications")
-        .update({ status: "withdrawn" })
-        .eq("id", id)
-        .eq("email", email)
-        .in("status", WITHDRAWABLE_STATUSES)
-        .select("id")
-        .maybeSingle();
+      const { data: row, error } = await db.from("applications").select("status, updated_at")
+        .eq("id", id).eq("email", email).maybeSingle();
       if (error) throwDbError(error);
-
-      if (!data) {
-        const [existing] = await candidateApplications(email, id);
-        if (!existing) return null;
-        throw new StoreError("conflict", WITHDRAW_CONFLICT);
-      }
-      await addEvent(
-        id,
-        "withdrawn",
-        "Application withdrawn",
-        "You withdrew this application.",
-      );
+      if (!row) return null;
+      if (!WITHDRAWABLE_STATUSES.includes(row.status)) throw new StoreError("conflict", WITHDRAW_CONFLICT);
+      const saved = await db.rpc("apply_hiring_change", {
+        p_id: id, p_version: row.updated_at, p_patch: { status: "withdrawn" },
+        p_actor: "Candidate", p_email: email,
+        p_audit: [{ action: "candidate_withdrew" }],
+        p_events: [{ kind: "withdrawn", title: "Application withdrawn", body: "You withdrew this application." }],
+      });
+      if (saved.error) throwDbError(saved.error);
+      if (!saved.data) throw new StoreError("conflict", WITHDRAW_CONFLICT);
       const [withdrawn] = await candidateApplications(email, id);
-      await addAudit(
-        id,
-        "candidate_withdrew",
-        { actor_name: "Candidate", actor_role: "candidate" },
-        { to_status: "withdrawn" },
-      );
       return withdrawn ?? null;
     },
 

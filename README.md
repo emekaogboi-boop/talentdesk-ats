@@ -231,6 +231,10 @@ Other protections:
 
 ### Use Supabase
 
+**Upgrade order** — Apply the updated `supabase/schema.sql` before deploying this server. It installs `apply_hiring_change` for the service role. Recruiter edits and candidate withdrawals now save history and timeline entries in the same transaction. On a conflict refresh the application before retrying. A withdrawn application cannot be reopened through this workflow.
+
+`tests/hiring.sql` creates stub roles and schemas for CI. Only run it in an empty disposable PostgreSQL instance, never in your Supabase project.
+
 1. Create a Supabase project.
 2. Open the SQL editor and run [supabase/schema.sql](supabase/schema.sql). It is safe to re-run.
 3. Copy `.env.example` to `.env.local` and fill in your project values:
